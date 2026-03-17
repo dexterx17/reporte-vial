@@ -119,8 +119,8 @@ class DeduplicacionService
                 'reporte_id' => $reporteId,
                 'reporte_relacionado_id' => $coincidencia['reporte_id'],
                 'distancia_metros' => $coincidencia['distancia_metros'],
-                'diferencia_tiempo' => $diferenciaTiempo,
-                'score_similitud' => null,
+                'diferencia_tiempo' => (int)$diferenciaTiempo,
+                'score_similitud' => 0,
                 'decision_final' => $coincidencia['decision'],
             ]);
         }

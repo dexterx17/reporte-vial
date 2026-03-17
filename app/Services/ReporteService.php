@@ -63,7 +63,7 @@ class ReporteService
                     'distancia_metros' => $viaInfo['distancia_metros'],
                     'relacion' => $viaInfo['relacion'],
                     'metadata_json' => [
-                        'tipo' => $viaInfo['tipo'],
+                        'tipo' => $tipoIncidente->nombre,
                         'estado' => $viaInfo['estado'],
                     ],
                 ]);

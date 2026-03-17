@@ -48,19 +48,25 @@ class GeoespacialService
         $tipoCol = $this->tipoColumn;
         $estadoCol = $this->estadoColumn;
 
+        // dd($latitud, $longitud, $qualifiedTable, $geomCol, $idCol, $nombreCol, $tipoCol, $estadoCol);
+        //
+        // {$tipoCol} as tipo,
         try {
             $result = DB::selectOne("
                 SELECT
                     {$idCol} as id_via,
                     {$nombreCol} as nombre,
-                    {$tipoCol} as tipo,
+                    proceso,
+                    obra,
+                    origen,
+                    destino,
                     {$estadoCol} as estado,
                     ST_Distance(
-                        {$geomCol}::geography,
+                        ST_Transform({$geomCol}, 4326)::geography,
                         ST_SetSRID(ST_MakePoint(:longitud, :latitud), 4326)::geography
                     ) as distancia_metros
                 FROM {$qualifiedTable}
-                ORDER BY {$geomCol}::geography <-> ST_SetSRID(ST_MakePoint(:longitud2, :latitud2), 4326)::geography
+                ORDER BY ST_Transform({$geomCol}, 4326)::geography <-> ST_SetSRID(ST_MakePoint(:longitud2, :latitud2), 4326)::geography
                 LIMIT 1
             ", [
                 'latitud' => $latitud,
@@ -87,8 +93,11 @@ class GeoespacialService
         return [
             'id_via' => $result->id_via,
             'nombre' => $result->nombre,
-            'tipo' => $result->tipo,
             'estado' => $result->estado,
+            'proceso' => $result->proceso,
+            'origen' => $result->origen,
+            'destino' => $result->destino,
+            'obra' => $result->obra,
             'distancia_metros' => round($distancia, 2),
             'relacion' => $relacion,
             'layer_name' => $this->layerName,
