@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\CatalogoController;
 use App\Http\Controllers\Api\IncidenteController;
 use App\Http\Controllers\Api\MediaController;
+use App\Http\Controllers\Api\ViaController;
 
 Route::prefix('incidentes')->group(function () {
     Route::post('/match-road', [IncidenteController::class, 'matchRoad']);
@@ -15,4 +16,19 @@ Route::post('/media', [MediaController::class, 'store']);
 
 Route::prefix('catalogos')->group(function () {
     Route::get('/tipos-incidente', [CatalogoController::class, 'tiposIncidente']);
+});
+
+// ---------------------------------------------------------------------------
+// Endpoints de capas geoespaciales (rural + urbana)
+// No modifican ningún reporte; son consultas de apoyo para el flujo n8n.
+// ---------------------------------------------------------------------------
+Route::prefix('vias')->group(function () {
+    // Vía urbana más cercana (solo capa vias_ambato)
+    Route::post('/match-urbano', [ViaController::class, 'matchUrbano']);
+
+    // Match inteligente: consulta rural y urbano, prioriza rural (HGPT)
+    Route::post('/match-smart', [ViaController::class, 'matchSmart']);
+
+    // Verifica jurisdicción del punto: HGPT (rural) o Municipio de Ambato (urbano)
+    Route::post('/jurisdiccion', [ViaController::class, 'jurisdiccion']);
 });
