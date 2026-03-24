@@ -65,12 +65,20 @@
             <h3 class="text-xs font-semibold uppercase tracking-widest text-slate-400 mb-2">Jurisdicción</h3>
             <div class="flex flex-col gap-1.5 text-xs text-slate-600">
                 <div class="flex items-center gap-2">
-                    <span class="w-6 h-1 rounded-full" style="background:#F59E0B"></span>
+                    <span class="w-6 h-1 rounded-full" style="background:#22C55E"></span>
                     HGPT — Red Provincial
                 </div>
                 <div class="flex items-center gap-2">
                     <span class="w-6 h-1 rounded-full" style="background:#3B82F6"></span>
                     Municipio de Ambato
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="w-5 h-4 rounded border-2" style="background:#7C3AED20;border-color:#7C3AED"></span>
+                    Cantones
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="w-5 h-4 rounded border-2" style="background:#DB277720;border-color:#DB2777"></span>
+                    Parroquias
                 </div>
                 <div class="flex items-center gap-2 mt-1.5 border-t border-slate-100 pt-1.5">
                     <span class="w-3 h-3 rounded-full"
@@ -100,8 +108,11 @@ const props = defineProps({
 const emit = defineEmits(['toggle']);
 
 const capasConfig = [
-    { key: 'rurales', label: 'Vías Rurales (HGPT)', color: '#F59E0B' },
+    { key: 'limite', label: 'Límite Provincial', color: '#1a5c34' },
+    { key: 'rurales', label: 'Vías Rurales (HGPT)', color: '#22C55E' },
     { key: 'urbanas', label: 'Vías Urbanas (Ambato)', color: '#3B82F6' },
+    { key: 'cantones', label: 'Cantones (km de red)', color: '#7C3AED' },
+    { key: 'parroquias', label: 'Parroquias (km de red)', color: '#DB2777' },
     { key: 'reportes', label: 'Reportes Ciudadanos', color: '#EF4444' },
 ];
 </script>

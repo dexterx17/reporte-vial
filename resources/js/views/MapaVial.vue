@@ -33,6 +33,12 @@
                     <ViasEstadoFiltro />
                 </div>
 
+                <!-- ── Panel territorial (cantones / parroquias) ── -->
+                <div class="border-t border-slate-100 pt-4">
+                    <h3 class="text-xs font-semibold uppercase tracking-widest text-slate-400 mb-3">Por territorio</h3>
+                    <TerritorialPanel />
+                </div>
+
                 <!-- Estadísticas -->
                 <div class="border-t border-slate-100 pt-4">
                     <h3 class="text-xs font-semibold uppercase tracking-widest text-slate-400 mb-3">Estadísticas</h3>
@@ -91,18 +97,37 @@
                 </div>
             </Transition>
 
-            <!-- Badge de filtro activo flotante -->
+            <!-- Badge de filtro territorial flotante -->
             <Transition name="slide-down">
-                <div v-if="mapaStore.filtroEstadoRural" class="absolute top-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2
+                <div v-if="mapaStore.filtroTerritorial" class="absolute top-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2
                  bg-white shadow-lg rounded-full px-3 py-1.5 ring-1 ring-black/5">
+                    <span class="w-2.5 h-2.5 rounded-full"
+                        :style="{ backgroundColor: mapaStore.filtroTerritorial.tipo === 'canton' ? '#7C3AED' : '#DB2777' }"></span>
+                    <span class="text-xs font-medium text-slate-700">
+                        {{ mapaStore.filtroTerritorial.tipo === 'canton' ? 'Cantón' : 'Parroquia' }}:
+                        <strong>{{ mapaStore.filtroTerritorial.nombre }}</strong>
+                    </span>
+                    <span class="text-xs text-slate-400 font-mono ml-1">{{ fmtKm(mapaStore.kmFiltrados) }} km</span>
+                    <button @click="mapaStore.setFiltroTerritorial(mapaStore.filtroTerritorial)"
+                        class="text-slate-300 hover:text-slate-600 ml-1">
+                        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"
+                            stroke-width="2.5">
+                            <path d="M6 18L18 6M6 6l12 12" stroke-linecap="round" />
+                        </svg>
+                    </button>
+                </div>
+            </Transition>
+
+            <!-- Badge de filtro por estado flotante -->
+            <Transition name="slide-down">
+                <div v-if="mapaStore.filtroEstadoRural && !mapaStore.filtroTerritorial" class="absolute top-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2
+                     bg-white shadow-lg rounded-full px-3 py-1.5 ring-1 ring-black/5">
                     <span class="w-2.5 h-2.5 rounded-full"
                         :style="{ backgroundColor: colorEstado(mapaStore.filtroEstadoRural) }"></span>
                     <span class="text-xs font-medium text-slate-700">
                         Estado: <strong>{{ mapaStore.filtroEstadoRural }}</strong>
                     </span>
-                    <span class="text-xs text-slate-400 font-mono ml-1">
-                        {{ fmtKm(mapaStore.kmFiltrados) }} km
-                    </span>
+                    <span class="text-xs text-slate-400 font-mono ml-1">{{ fmtKm(mapaStore.kmFiltrados) }} km</span>
                     <button @click="mapaStore.setFiltroEstado('')" class="text-slate-300 hover:text-slate-600 ml-1">
                         <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"
                             stroke-width="2.5">
@@ -126,6 +151,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import LayerControl from '@/components/LayerControl.vue';
 import StatsPanel from '@/components/StatsPanel.vue';
 import ViasEstadoFiltro from '@/components/ViasEstadoFiltro.vue';
+import TerritorialPanel from '@/components/TerritorialPanel.vue';
 import { useMapaStore } from '@/stores/mapa.js';
 import { useReportesStore } from '@/stores/reportes.js';
 
@@ -167,6 +193,7 @@ onMounted(async () => {
     reportesStore.cargarStats();
     reportesStore.cargarReportes(1);
     mapaStore.cargarEstadosRurales();
+    mapaStore.cargarStatsCanton();
 });
 
 onUnmounted(() => {
@@ -200,12 +227,31 @@ function initMap() {
 async function loadAllLayers() {
     cargandoCapas.value = true;
 
-    const [rurales, urbanas] = await Promise.allSettled([
+    const [limite, rurales, urbanas] = await Promise.allSettled([
+        fetch('/api/portal/territorio/limite').then(r => r.json()),
         fetch('/api/portal/vias/rurales').then(r => r.json()),
         fetch('/api/portal/vias/urbanas').then(r => r.json()),
     ]);
 
-    // ── Urbana PRIMERO (índice bajo = queda DEBAJO de rurales) ─────
+    // ── 1. Límite provincial (fondo, siempre visible) ──────────────
+    if (limite.status === 'fulfilled' && limite.value?.features?.length) {
+        map.addSource('limite-provincial', { type: 'geojson', data: limite.value });
+        map.addLayer({
+            id: 'layer-limite-fill',
+            type: 'fill',
+            source: 'limite-provincial',
+            paint: { 'fill-color': '#1a5c34', 'fill-opacity': 0.04 },
+        });
+        map.addLayer({
+            id: 'layer-limite-line',
+            type: 'line',
+            source: 'limite-provincial',
+            paint: { 'line-color': '#1a5c34', 'line-width': 2.5, 'line-dasharray': [4, 2], 'line-opacity': 0.7 },
+        });
+        mapaStore.setCapaLoaded('limite', true);
+    }
+
+    // ── 2. Urbana PRIMERO (índice bajo = queda DEBAJO de rurales) ─────
     if (urbanas.status === 'fulfilled' && urbanas.value?.features?.length) {
         map.addSource('vias-urbanas', { type: 'geojson', data: urbanas.value });
         map.addLayer({
@@ -225,7 +271,7 @@ async function loadAllLayers() {
         mapaStore.setCapaLoaded('urbanas', urbanas.status === 'fulfilled');
     }
 
-    // ── Rural ENCIMA — coloreada por estado ──────────────────────────
+    // ── 5. Rural ENCIMA — coloreada por estado ──────────────────────────
     if (rurales.status === 'fulfilled' && rurales.value?.features?.length) {
         map.addSource('vias-rurales', { type: 'geojson', data: rurales.value });
         map.addLayer({
@@ -411,14 +457,101 @@ function buildReportePopupHtml(props) {
     </div>`;
 }
 
+function buildTerritorialPopupHtml(tipo, props) {
+    const esCanton = tipo === 'canton';
+    const nombre = esCanton ? (props.canton_nam || props.canton) : props.parroquia;
+    const color = esCanton ? '#7C3AED' : '#DB2777';
+    const km = Number(props.km_vias || 0).toLocaleString('es-EC', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    return `
+    <div style="font-family:inherit;min-width:180px">
+      <div style="display:flex;align-items:center;gap:6px;margin-bottom:8px">
+        <span style="width:10px;height:10px;border-radius:2px;background:${color};display:inline-block;flex-shrink:0"></span>
+        <strong style="font-size:13px;color:#1e293b">${nombre ?? '—'}</strong>
+      </div>
+      <table style="border-collapse:collapse;font-size:12px;color:#475569;width:100%">
+        ${!esCanton ? `<tr><td style="padding:2px 8px 2px 0;color:#94a3b8">Cantón</td><td style="font-weight:600">${props.canton || '—'}</td></tr>` : ''}
+        <tr><td style="padding:2px 8px 2px 0;color:#94a3b8">Red vial</td><td style="font-weight:600">${km} km</td></tr>
+        <tr><td style="padding:2px 8px 2px 0;color:#94a3b8">Segmentos</td><td>${Number(props.total_vias || 0).toLocaleString('es-EC')}</td></tr>
+        ${esCanton && props.area_cant ? `<tr><td style="padding:2px 8px 2px 0;color:#94a3b8">Área</td><td>${Number(props.area_cant).toFixed(0)} km²</td></tr>` : ''}
+      </table>
+      <p style="font-size:11px;color:${color};margin:8px 0 0;text-align:center;font-weight:600">↑ Filtrar red vial en este territorio</p>
+    </div>`;
+}
+
+// ── Carga diferida de capas territoriales (solo al activarlas) ─────
+async function loadTerritorialLayer(tipo) {
+    if (map?.getSource(tipo)) return; // ya registrada — solo relanzar visibilidad
+    if (!map?.isStyleLoaded()) return;
+    try {
+        const data = await fetch(`/api/portal/territorio/${tipo}`).then(r => r.json());
+        if (!data?.features?.length) return;
+        const kms = data.features.map(f => f.properties?.km_vias ?? 0);
+        const maxKm = Math.max(...kms, 1);
+
+        if (tipo === 'cantones') {
+            map.addSource('cantones', { type: 'geojson', data });
+            map.addLayer({
+                id: 'layer-cantones-fill', type: 'fill', source: 'cantones',
+                paint: {
+                    'fill-color': [
+                        'interpolate', ['linear'], ['coalesce', ['get', 'km_vias'], 0],
+                        0, '#EDE9FE', maxKm * 0.25, '#A78BFA', maxKm * 0.75, '#7C3AED', maxKm, '#4C1D95',
+                    ],
+                    'fill-opacity': 0.45,
+                },
+            });
+            map.addLayer({
+                id: 'layer-cantones-line', type: 'line', source: 'cantones',
+                paint: { 'line-color': '#7C3AED', 'line-width': 1.5, 'line-opacity': 0.8 },
+            });
+            map.on('click', 'layer-cantones-fill', (e) => {
+                const p = e.features[0].properties;
+                popup.setLngLat(e.lngLat).setHTML(buildTerritorialPopupHtml('canton', p)).addTo(map);
+                mapaStore.setFiltroTerritorial({ tipo: 'canton', nombre: p.canton, km_vias: p.km_vias, total_vias: p.total_vias, canton: p.canton });
+            });
+            map.on('mouseenter', 'layer-cantones-fill', () => { map.getCanvas().style.cursor = 'pointer'; });
+            map.on('mouseleave', 'layer-cantones-fill', () => { map.getCanvas().style.cursor = ''; });
+        } else {
+            map.addSource('parroquias', { type: 'geojson', data });
+            map.addLayer({
+                id: 'layer-parroquias-fill', type: 'fill', source: 'parroquias',
+                paint: {
+                    'fill-color': [
+                        'interpolate', ['linear'], ['coalesce', ['get', 'km_vias'], 0],
+                        0, '#FCE7F3', maxKm * 0.25, '#F9A8D4', maxKm * 0.75, '#DB2777', maxKm, '#831843',
+                    ],
+                    'fill-opacity': 0.40,
+                },
+            });
+            map.addLayer({
+                id: 'layer-parroquias-line', type: 'line', source: 'parroquias',
+                paint: { 'line-color': '#DB2777', 'line-width': 1, 'line-opacity': 0.7 },
+            });
+            map.on('click', 'layer-parroquias-fill', (e) => {
+                const p = e.features[0].properties;
+                popup.setLngLat(e.lngLat).setHTML(buildTerritorialPopupHtml('parroquia', p)).addTo(map);
+                mapaStore.setFiltroTerritorial({ tipo: 'parroquia', nombre: p.parroquia, km_vias: p.km_vias, total_vias: p.total_vias, canton: p.canton });
+            });
+            map.on('mouseenter', 'layer-parroquias-fill', () => { map.getCanvas().style.cursor = 'pointer'; });
+            map.on('mouseleave', 'layer-parroquias-fill', () => { map.getCanvas().style.cursor = ''; });
+        }
+        mapaStore.setCapaLoaded(tipo, true);
+    } catch (err) {
+        console.warn(`[Portal] Error cargando capa ${tipo}:`, err);
+    }
+}
+
 // ── Watcher: toggle visibilidad de capas ────────────────────────────
 watch(
     () => ({ ...mapaStore.capas }),
     (capas) => {
         if (!map?.isStyleLoaded()) return;
         const layerMap = {
+            limite: ['layer-limite-fill', 'layer-limite-line'],
             rurales: ['layer-rurales', 'layer-rurales-highlight'],
             urbanas: ['layer-urbanas'],
+            cantones: ['layer-cantones-fill', 'layer-cantones-line'],
+            parroquias: ['layer-parroquias-fill', 'layer-parroquias-line'],
             reportes: ['layer-reportes-points', 'layer-reportes-cluster', 'layer-reportes-cluster-count'],
         };
         Object.entries(layerMap).forEach(([key, ids]) => {
@@ -431,11 +564,37 @@ watch(
     { deep: true }
 );
 
+// ── Watchers: lazy load territorial al primera activación ──────────
+watch(() => mapaStore.capas.cantones?.visible, (v) => { if (v) loadTerritorialLayer('cantones'); });
+watch(() => mapaStore.capas.parroquias?.visible, (v) => { if (v) loadTerritorialLayer('parroquias'); });
+
+// ── Watcher: filtro territorial → setFilter en rurales ──────────────
+watch(
+    () => mapaStore.filtroTerritorial,
+    (filtro) => {
+        if (!map?.getLayer('layer-rurales')) return;
+        if (filtro?.tipo === 'canton') {
+            map.setFilter('layer-rurales', ['==', ['get', 'canton'], filtro.nombre]);
+        } else if (filtro?.tipo === 'parroquia') {
+            map.setFilter('layer-rurales', ['all',
+                ['==', ['get', 'parroquia'], filtro.nombre],
+                ['==', ['get', 'canton'], filtro.canton],
+            ]);
+        } else {
+            // restaurar filtro de estado si existe, o quitar todo
+            const est = mapaStore.filtroEstadoRural;
+            map.setFilter('layer-rurales', est ? ['==', ['get', 'estado'], est] : null);
+        }
+    }
+);
+
 // ── Watcher: filtro de estado rural → setFilter en MapLibre ──────────
 watch(
     () => mapaStore.filtroEstadoRural,
     (estado) => {
         if (!map?.getLayer('layer-rurales')) return;
+        // Estado solo aplica si no hay filtro territorial activo
+        if (mapaStore.filtroTerritorial) return;
         if (estado) {
             map.setFilter('layer-rurales', ['==', ['get', 'estado'], estado]);
             map.setPaintProperty('layer-rurales', 'line-width',

@@ -28,7 +28,7 @@ class PortalController extends Controller
      */
     public function viasRuralesGeoJson(): Response
     {
-        $cacheKey = 'portal.geojson.rurales';
+        $cacheKey = 'portal.geojson.rurales.v2';
 
         $cached = Cache::get($cacheKey);
         if ($cached && str_contains($cached, '"Feature"')) {
@@ -54,7 +54,9 @@ class PortalController extends Controller
                 FROM (
                     SELECT json_build_object(
                         'type',     'Feature',
-                        'geometry', ST_AsGeoJSON(ST_Transform({$geomCol}, 4326))::json,
+                        'geometry', ST_AsGeoJSON(
+                            ST_SimplifyPreserveTopology(ST_Transform({$geomCol}, 4326), 0.00003),
+                        6)::json,
                         'properties', json_build_object(
                             'id',          {$idCol},
                             'nombre',      COALESCE({$nombreCol}, ''),
@@ -308,6 +310,223 @@ class PortalController extends Controller
                 'ultima_semana' => Reporte::where('fecha_reporte', '>=', now()->subDays(7))->count(),
                 'ultimo_mes'    => Reporte::where('fecha_reporte', '>=', now()->subDays(30))->count(),
             ];
+        });
+
+        return response()->json(['success' => true, 'data' => $data]);
+    }
+
+    // ------------------------------------------------------------------
+    // Capas territoriales — límite, cantones y parroquias
+    // ------------------------------------------------------------------
+
+    /**
+     * GET /api/portal/territorio/limite
+     * GeoJSON del límite provincial de Tungurahua.
+     */
+    public function limiteProvincialGeoJson(): Response
+    {
+        $json = Cache::remember('portal.geojson.limite', 86400, function () {
+            try {
+                $row = DB::selectOne("
+                    SELECT json_build_object(
+                        'type', 'FeatureCollection',
+                        'features', COALESCE(json_agg(f), '[]'::json)
+                    ) AS geojson
+                    FROM (
+                        SELECT json_build_object(
+                            'type',     'Feature',
+                            'geometry', ST_AsGeoJSON(ST_Transform(geom, 4326))::json,
+                            'properties', json_build_object(
+                                'id',        id,
+                                'provincia', COALESCE(provincia, ''),
+                                'capa',      'limite_provincial'
+                            )
+                        ) AS f
+                        FROM \"geo.tungurahua\".\"limite_provincial\"
+                        WHERE geom IS NOT NULL
+                    ) sub
+                ");
+                return $row->geojson;
+            } catch (\Exception $e) {
+                Log::error('PortalController: error GeoJSON limite', ['error' => $e->getMessage()]);
+                return '{"type":"FeatureCollection","features":[]}';
+            }
+        });
+
+        return response($json, 200)->header('Content-Type', 'application/json')
+            ->header('Cache-Control', 'public, max-age=86400');
+    }
+
+    /**
+     * GET /api/portal/territorio/cantones
+     * GeoJSON de los 9 cantones con km de vías rurales por cantón.
+     */
+    public function cantonesGeoJson(): Response
+    {
+        $json = Cache::remember('portal.geojson.cantones.v2', 3600, function () {
+            $schema    = config('geodata.schema', 'public');
+            $table     = config('geodata.table', 'vias_tungurahua');
+            $geomCol   = config('geodata.geom_column', 'geom');
+            $estadoCol = config('geodata.estado_column', 'estado_sup');
+            $viasQ     = "\"{$schema}\".\"{$table}\"";
+
+            try {
+                // km de vías por cantón usando intersección espacial
+                $row = DB::selectOne("
+                    SELECT json_build_object(
+                        'type', 'FeatureCollection',
+                        'features', COALESCE(json_agg(f), '[]'::json)
+                    ) AS geojson
+                    FROM (
+                        SELECT json_build_object(
+                            'type',     'Feature',
+                            'geometry', ST_AsGeoJSON(
+                                ST_SimplifyPreserveTopology(ST_Transform(c.geom, 4326), 0.001),
+                            6)::json,
+                            'properties', json_build_object(
+                                'id',        c.id,
+                                'canton',    COALESCE(c.canton, ''),
+                                'cod_canton',c.cod_canton,
+                                'area_km2',  ROUND(CAST(c.area_cant AS numeric), 2),
+                                'km_vias',   COALESCE(v.km_vias, 0),
+                                'total_vias',COALESCE(v.total_vias, 0),
+                                'capa',      'canton'
+                            )
+                        ) AS f
+                        FROM \"geo.tungurahua\".\"cantones\" c
+                        LEFT JOIN (
+                            SELECT
+                                canton,
+                                COUNT(*) AS total_vias,
+                                ROUND(CAST(SUM(COALESCE(longitud, 0)) / 1000.0 AS numeric), 1) AS km_vias
+                            FROM {$viasQ}
+                            WHERE {$geomCol} IS NOT NULL
+                            GROUP BY canton
+                        ) v ON UPPER(TRIM(c.canton)) = UPPER(TRIM(v.canton))
+                        WHERE c.geom IS NOT NULL
+                    ) sub
+                ");
+                return $row->geojson;
+            } catch (\Exception $e) {
+                Log::error('PortalController: error GeoJSON cantones', ['error' => $e->getMessage()]);
+                return '{"type":"FeatureCollection","features":[]}';
+            }
+        });
+
+        return response($json, 200)->header('Content-Type', 'application/json')
+            ->header('Cache-Control', 'public, max-age=3600');
+    }
+
+    /**
+     * GET /api/portal/territorio/parroquias
+     * GeoJSON de las 53 parroquias con km de vías rurales por parroquia.
+     */
+    public function parroquiasGeoJson(): Response
+    {
+        $json = Cache::remember('portal.geojson.parroquias.v2', 3600, function () {
+            $schema    = config('geodata.schema', 'public');
+            $table     = config('geodata.table', 'vias_tungurahua');
+            $geomCol   = config('geodata.geom_column', 'geom');
+            $viasQ     = "\"{$schema}\".\"{$table}\"";
+
+            try {
+                $row = DB::selectOne("
+                    SELECT json_build_object(
+                        'type', 'FeatureCollection',
+                        'features', COALESCE(json_agg(f), '[]'::json)
+                    ) AS geojson
+                    FROM (
+                        SELECT json_build_object(
+                            'type',     'Feature',
+                            'geometry', ST_AsGeoJSON(
+                                ST_SimplifyPreserveTopology(ST_Transform(p.geom, 4326), 0.001),
+                            6)::json,
+                            'properties', json_build_object(
+                                'id',          p.id,
+                                'parroquia',   COALESCE(p.parroquia, ''),
+                                'canton',      COALESCE(p.canton, ''),
+                                'cod_parroq',  p.cod_parroq,
+                                'cod_canton',  p.cod_canton,
+                                'km_vias',     COALESCE(v.km_vias, 0),
+                                'total_vias',  COALESCE(v.total_vias, 0),
+                                'capa',        'parroquia'
+                            )
+                        ) AS f
+                        FROM \"geo.tungurahua\".\"parroquias\" p
+                        LEFT JOIN (
+                            SELECT
+                                parroquia,
+                                COUNT(*) AS total_vias,
+                                ROUND(CAST(SUM(COALESCE(longitud, 0)) / 1000.0 AS numeric), 1) AS km_vias
+                            FROM {$viasQ}
+                            WHERE {$geomCol} IS NOT NULL
+                            GROUP BY parroquia
+                        ) v ON UPPER(TRIM(p.parroquia)) = UPPER(TRIM(v.parroquia))
+                        WHERE p.geom IS NOT NULL
+                    ) sub
+                ");
+                return $row->geojson;
+            } catch (\Exception $e) {
+                Log::error('PortalController: error GeoJSON parroquias', ['error' => $e->getMessage()]);
+                return '{"type":"FeatureCollection","features":[]}';
+            }
+        });
+
+        return response($json, 200)->header('Content-Type', 'application/json')
+            ->header('Cache-Control', 'public, max-age=3600');
+    }
+
+    /**
+     * GET /api/portal/territorio/stats-canton
+     * Resumen de km de vías rurales agrupado por cantón + estado.
+     */
+    public function statsCanton(): JsonResponse
+    {
+        $data = Cache::remember('portal.stats.canton', 3600, function () {
+            $schema    = config('geodata.schema', 'public');
+            $table     = config('geodata.table', 'vias_tungurahua');
+            $estadoCol = config('geodata.estado_column', 'estado_sup');
+            $qualified = "\"{$schema}\".\"{$table}\"";
+
+            try {
+                $rows = DB::select("
+                    SELECT
+                        COALESCE(canton, 'Sin cantón')  AS canton,
+                        UPPER(TRIM(COALESCE({$estadoCol}, 'SIN ESTADO'))) AS estado,
+                        COUNT(*) AS total_vias,
+                        ROUND(CAST(SUM(COALESCE(longitud, 0)) / 1000.0 AS numeric), 1) AS km_total
+                    FROM {$qualified}
+                    GROUP BY canton, UPPER(TRIM(COALESCE({$estadoCol}, 'SIN ESTADO')))
+                    ORDER BY canton, km_total DESC
+                ");
+
+                // Agrupar por cantón
+                $cantones = [];
+                foreach ($rows as $r) {
+                    $c = $r->canton;
+                    if (!isset($cantones[$c])) {
+                        $cantones[$c] = ['canton' => $c, 'km_total' => 0, 'total_vias' => 0, 'por_estado' => []];
+                    }
+                    $cantones[$c]['km_total']   += (float) $r->km_total;
+                    $cantones[$c]['total_vias'] += (int) $r->total_vias;
+                    $cantones[$c]['por_estado'][] = [
+                        'estado'     => $r->estado,
+                        'km_total'   => (float) $r->km_total,
+                        'total_vias' => (int) $r->total_vias,
+                    ];
+                }
+
+                $result = array_values($cantones);
+                usort($result, fn($a, $b) => $b['km_total'] <=> $a['km_total']);
+
+                return [
+                    'cantones'  => array_map(fn($c) => array_merge($c, ['km_total' => round($c['km_total'], 1)]), $result),
+                    'total_km'  => round(array_sum(array_column($result, 'km_total')), 1),
+                ];
+            } catch (\Exception $e) {
+                Log::error('PortalController: error stats cantón', ['error' => $e->getMessage()]);
+                return ['cantones' => [], 'total_km' => 0];
+            }
         });
 
         return response()->json(['success' => true, 'data' => $data]);

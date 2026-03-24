@@ -11,9 +11,16 @@ use App\Http\Controllers\Api\PortalController;
 // Portal Vial Ciudadano — endpoints públicos de solo lectura
 // ---------------------------------------------------------------------------
 Route::prefix('portal')->middleware('throttle:120,1')->group(function () {
-    Route::get('/vias/rurales',          [PortalController::class, 'viasRuralesGeoJson']);
-    Route::get('/vias/rurales/estados',  [PortalController::class, 'estadosRurales']);
-    Route::get('/vias/urbanas',          [PortalController::class, 'viasUrbanasGeoJson']);
+    // Vías
+    Route::get('/vias/rurales',            [PortalController::class, 'viasRuralesGeoJson']);
+    Route::get('/vias/rurales/estados',    [PortalController::class, 'estadosRurales']);
+    Route::get('/vias/urbanas',            [PortalController::class, 'viasUrbanasGeoJson']);
+    // Territorio
+    Route::get('/territorio/limite',       [PortalController::class, 'limiteProvincialGeoJson']);
+    Route::get('/territorio/cantones',     [PortalController::class, 'cantonesGeoJson']);
+    Route::get('/territorio/parroquias',   [PortalController::class, 'parroquiasGeoJson']);
+    Route::get('/territorio/stats-canton', [PortalController::class, 'statsCanton']);
+    // Reportes
     Route::get('/reportes',              [PortalController::class, 'reportes']);
     Route::get('/reportes/{codigo}',     [PortalController::class, 'reporte']);
     Route::get('/stats',                 [PortalController::class, 'stats']);
