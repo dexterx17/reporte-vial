@@ -1,0 +1,324 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Reporte;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+
+/**
+ * Endpoints públicos del Portal Vial Ciudadano.
+ * Solo lectura — no expone datos personales (cédula, teléfono, nombre).
+ */
+class PortalController extends Controller
+{
+    // ------------------------------------------------------------------
+    // GeoJSON de capas
+    // ------------------------------------------------------------------
+
+    /**
+     * GET /api/portal/vias/rurales
+     * GeoJSON de la red vial rural administrada por el HGPT.
+     * Usa los nombres de columna reales del config (geodata.php).
+     */
+    public function viasRuralesGeoJson(): Response
+    {
+        $cacheKey = 'portal.geojson.rurales';
+
+        $cached = Cache::get($cacheKey);
+        if ($cached && str_contains($cached, '"Feature"')) {
+            return response($cached, 200)
+                ->header('Content-Type', 'application/json')
+                ->header('Cache-Control', 'public, max-age=3600');
+        }
+
+        $schema    = config('geodata.schema', 'public');
+        $table     = config('geodata.table', 'vias_tungurahua');
+        $geomCol   = config('geodata.geom_column', 'geom');
+        $idCol     = config('geodata.id_column', 'id_0');
+        $nombreCol = config('geodata.nombre_column', 'tramo');
+        $estadoCol = config('geodata.estado_column', 'estado_sup');
+        $qualified = "\"{$schema}\".\"{$table}\"";
+
+        try {
+            $row = DB::selectOne("
+                SELECT json_build_object(
+                    'type', 'FeatureCollection',
+                    'features', COALESCE(json_agg(f), '[]'::json)
+                ) AS geojson
+                FROM (
+                    SELECT json_build_object(
+                        'type',     'Feature',
+                        'geometry', ST_AsGeoJSON(ST_Transform({$geomCol}, 4326))::json,
+                        'properties', json_build_object(
+                            'id',          {$idCol},
+                            'nombre',      COALESCE({$nombreCol}, ''),
+                            'estado',      UPPER(TRIM(COALESCE({$estadoCol}, 'SIN ESTADO'))),
+                            'origen',      COALESCE(origen, ''),
+                            'destino',     COALESCE(destino, ''),
+                            'proceso',     COALESCE(proceso, ''),
+                            'canton',      COALESCE(canton, ''),
+                            'parroquia',   COALESCE(parroquia, ''),
+                            'codigo',      COALESCE(codigo, ''),
+                            'superficie',  COALESCE(superficie, ''),
+                            'longitud_km', ROUND(CAST(COALESCE(longitud, 0) / 1000.0 AS numeric), 3),
+                            'jurisdiccion','HGPT',
+                            'capa',        'rural'
+                        )
+                    ) AS f
+                    FROM {$qualified}
+                    WHERE {$geomCol} IS NOT NULL
+                ) sub
+            ");
+
+            $json = $row->geojson;
+
+            if (str_contains($json, '"Feature"')) {
+                Cache::put($cacheKey, $json, 3600);
+            }
+
+            return response($json, 200)
+                ->header('Content-Type', 'application/json')
+                ->header('Cache-Control', 'public, max-age=3600');
+
+        } catch (\Exception $e) {
+            Log::error('PortalController: error GeoJSON rurales', ['error' => $e->getMessage()]);
+            return response('{"type":"FeatureCollection","features":[]}', 200)
+                ->header('Content-Type', 'application/json');
+        }
+    }
+
+    /**
+     * GET /api/portal/vias/rurales/estados
+     * Resumen de km y segmentos por estado de la red vial rural.
+     */
+    public function estadosRurales(): JsonResponse
+    {
+        $data = Cache::remember('portal.estados.rurales', 3600, function () {
+            $schema    = config('geodata.schema', 'public');
+            $table     = config('geodata.table', 'vias_tungurahua');
+            $geomCol   = config('geodata.geom_column', 'geom');
+            $estadoCol = config('geodata.estado_column', 'estado_sup');
+            $qualified = "\"{$schema}\".\"{$table}\"";
+
+            try {
+                $rows = DB::select("
+                    SELECT
+                        UPPER(TRIM(COALESCE({$estadoCol}, 'SIN ESTADO'))) AS estado,
+                        COUNT(*) AS total_vias,
+                        ROUND(
+                            CAST(SUM(COALESCE(longitud, 0)) / 1000.0 AS numeric),
+                            1
+                        ) AS km_total
+                    FROM {$qualified}
+                    WHERE {$geomCol} IS NOT NULL
+                    GROUP BY UPPER(TRIM(COALESCE({$estadoCol}, 'SIN ESTADO')))
+                    ORDER BY km_total DESC
+                ");
+
+                $totalKm = array_sum(array_map(fn ($r) => (float) $r->km_total, $rows));
+
+                return [
+                    'estados'  => array_map(fn ($r) => [
+                        'estado'     => $r->estado,
+                        'total_vias' => (int) $r->total_vias,
+                        'km_total'   => (float) $r->km_total,
+                    ], $rows),
+                    'total_km' => round($totalKm, 1),
+                ];
+            } catch (\Exception $e) {
+                Log::error('PortalController: error estados rurales', ['error' => $e->getMessage()]);
+                return ['estados' => [], 'total_km' => 0];
+            }
+        });
+
+        return response()->json(['success' => true, 'data' => $data]);
+    }
+
+    /**
+     * GET /api/portal/vias/urbanas
+     * GeoJSON de la red vial urbana (Municipio de Ambato).
+     * Cacheado 1 hora.
+     */
+    public function viasUrbanasGeoJson(): Response
+    {
+        $json = Cache::remember('portal.geojson.urbanas', 3600, function () {
+            $cfg       = config('geodata.urbano');
+            $qualified = "\"{$cfg['schema']}\".\"{$cfg['table']}\"";
+            $geomCol   = $cfg['geom_column'];
+
+            try {
+                $row = DB::selectOne("
+                    SELECT json_build_object(
+                        'type', 'FeatureCollection',
+                        'features', COALESCE(json_agg(f), '[]'::json)
+                    ) AS geojson
+                    FROM (
+                        SELECT json_build_object(
+                            'type', 'Feature',
+                            'geometry', ST_AsGeoJSON(
+                                ST_SimplifyPreserveTopology(ST_Transform({$geomCol}, 4326), 0.0001)
+                            )::json,
+                            'properties', json_build_object(
+                                'id',           gid,
+                                'nombre',       descripcio,
+                                'detalle',      descrip_ii,
+                                'jurisdiccion', 'Municipio de Ambato',
+                                'capa',         'urbana'
+                            )
+                        ) AS f
+                        FROM {$qualified}
+                        WHERE {$geomCol} IS NOT NULL
+                    ) sub
+                ");
+
+                return $row->geojson;
+            } catch (\Exception $e) {
+                Log::error('PortalController: error GeoJSON urbanas', ['error' => $e->getMessage()]);
+                return '{"type":"FeatureCollection","features":[]}';
+            }
+        });
+
+        return response($json, 200)
+            ->header('Content-Type', 'application/json')
+            ->header('Cache-Control', 'public, max-age=3600');
+    }
+
+    // ------------------------------------------------------------------
+    // Reportes públicos (sin datos personales)
+    // ------------------------------------------------------------------
+
+    /**
+     * GET /api/portal/reportes
+     * Listado paginado de reportes. Filtros: estado, tipo_reporte_id, desde, hasta.
+     */
+    public function reportes(Request $request): JsonResponse
+    {
+        $request->validate([
+            'estado'          => 'nullable|string|in:pendiente,en_proceso,resuelto',
+            'tipo_reporte_id' => 'nullable|integer|exists:tipos_incidente,id',
+            'desde'           => 'nullable|date',
+            'hasta'           => 'nullable|date|after_or_equal:desde',
+            'per_page'        => 'nullable|integer|min:5|max:50',
+        ]);
+
+        $query = Reporte::with(['tipoIncidente', 'reporteGeografico', 'multimedia'])
+            ->select(['id', 'codigo', 'tipo_reporte_id', 'descripcion',
+                      'fecha_reporte', 'latitud', 'longitud', 'estado', 'canal'])
+            ->orderByDesc('fecha_reporte');
+
+        if ($request->filled('estado')) {
+            $query->where('estado', $request->estado);
+        }
+        if ($request->filled('tipo_reporte_id')) {
+            $query->where('tipo_reporte_id', $request->tipo_reporte_id);
+        }
+        if ($request->filled('desde')) {
+            $query->whereDate('fecha_reporte', '>=', $request->desde);
+        }
+        if ($request->filled('hasta')) {
+            $query->whereDate('fecha_reporte', '<=', $request->hasta);
+        }
+
+        $paginated = $query->paginate($request->integer('per_page', 20));
+
+        $items = $paginated->getCollection()->map(fn ($r) => $this->serializeReporte($r));
+
+        return response()->json([
+            'success' => true,
+            'data'    => $items,
+            'meta'    => [
+                'total'        => $paginated->total(),
+                'per_page'     => $paginated->perPage(),
+                'current_page' => $paginated->currentPage(),
+                'last_page'    => $paginated->lastPage(),
+            ],
+        ]);
+    }
+
+    /**
+     * GET /api/portal/reportes/{codigo}
+     * Detalle de un reporte por su código.
+     */
+    public function reporte(string $codigo): JsonResponse
+    {
+        $r = Reporte::with(['tipoIncidente', 'reporteGeografico', 'multimedia'])
+            ->select(['id', 'codigo', 'tipo_reporte_id', 'descripcion',
+                      'fecha_reporte', 'latitud', 'longitud', 'estado', 'canal'])
+            ->where('codigo', $codigo)
+            ->firstOrFail();
+
+        $data              = $this->serializeReporte($r);
+        $data['fotos']     = $r->multimedia
+            ->map(fn ($m) => asset('storage/' . $m->url))
+            ->values();
+
+        return response()->json(['success' => true, 'data' => $data]);
+    }
+
+    // ------------------------------------------------------------------
+    // Estadísticas del dashboard
+    // ------------------------------------------------------------------
+
+    /**
+     * GET /api/portal/stats
+     * Métricas resumidas para el panel de estadísticas. Cacheadas 5 minutos.
+     */
+    public function stats(): JsonResponse
+    {
+        $data = Cache::remember('portal.stats', 300, function () {
+            $porEstado = Reporte::groupBy('estado')
+                ->selectRaw('estado, count(*) as total')
+                ->pluck('total', 'estado');
+
+            $porTipo = Reporte::join('tipos_incidente', 'reportes.tipo_reporte_id', '=', 'tipos_incidente.id')
+                ->groupBy('tipos_incidente.id', 'tipos_incidente.nombre', 'tipos_incidente.sigla')
+                ->selectRaw('tipos_incidente.nombre, tipos_incidente.sigla, count(*) as total')
+                ->orderByRaw('count(*) desc')
+                ->limit(6)
+                ->get()
+                ->map(fn ($r) => ['nombre' => $r->nombre, 'sigla' => $r->sigla, 'total' => (int) $r->total]);
+
+            return [
+                'total'         => Reporte::count(),
+                'por_estado'    => $porEstado,
+                'por_tipo'      => $porTipo,
+                'ultima_semana' => Reporte::where('fecha_reporte', '>=', now()->subDays(7))->count(),
+                'ultimo_mes'    => Reporte::where('fecha_reporte', '>=', now()->subDays(30))->count(),
+            ];
+        });
+
+        return response()->json(['success' => true, 'data' => $data]);
+    }
+
+    // ------------------------------------------------------------------
+    // Helpers
+    // ------------------------------------------------------------------
+
+    private function serializeReporte(Reporte $r): array
+    {
+        $geo          = $r->reporteGeografico;
+        $jurisdiccion = $geo?->layer_name === 'vias_rurales' ? 'HGPT' : ($geo ? 'Municipio de Ambato' : null);
+        $primeraFoto  = $r->multimedia->first();
+
+        return [
+            'codigo'        => $r->codigo,
+            'tipo'          => $r->tipoIncidente?->nombre,
+            'tipo_sigla'    => $r->tipoIncidente?->sigla,
+            'descripcion'   => $r->descripcion,
+            'fecha_reporte' => $r->fecha_reporte?->toIso8601String(),
+            'latitud'       => $r->latitud ? (float) $r->latitud : null,
+            'longitud'      => $r->longitud ? (float) $r->longitud : null,
+            'estado'        => $r->estado,
+            'canal'         => $r->canal,
+            'via_nombre'    => $geo?->feature_name,
+            'jurisdiccion'  => $jurisdiccion,
+            'foto_url'      => $primeraFoto ? asset('storage/' . $primeraFoto->url) : null,
+        ];
+    }
+}

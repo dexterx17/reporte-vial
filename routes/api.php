@@ -5,6 +5,19 @@ use App\Http\Controllers\Api\CatalogoController;
 use App\Http\Controllers\Api\IncidenteController;
 use App\Http\Controllers\Api\MediaController;
 use App\Http\Controllers\Api\ViaController;
+use App\Http\Controllers\Api\PortalController;
+
+// ---------------------------------------------------------------------------
+// Portal Vial Ciudadano — endpoints públicos de solo lectura
+// ---------------------------------------------------------------------------
+Route::prefix('portal')->middleware('throttle:120,1')->group(function () {
+    Route::get('/vias/rurales',          [PortalController::class, 'viasRuralesGeoJson']);
+    Route::get('/vias/rurales/estados',  [PortalController::class, 'estadosRurales']);
+    Route::get('/vias/urbanas',          [PortalController::class, 'viasUrbanasGeoJson']);
+    Route::get('/reportes',              [PortalController::class, 'reportes']);
+    Route::get('/reportes/{codigo}',     [PortalController::class, 'reporte']);
+    Route::get('/stats',                 [PortalController::class, 'stats']);
+});
 
 Route::prefix('incidentes')->group(function () {
     Route::post('/match-road', [IncidenteController::class, 'matchRoad']);
