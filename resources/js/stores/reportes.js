@@ -2,21 +2,21 @@ import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 
 export const useReportesStore = defineStore('reportes', () => {
-    const items        = ref([]);
-    const stats        = ref(null);
+    const items = ref([]);
+    const stats = ref(null);
     const tiposIncidente = ref([]);
 
-    const cargando     = ref(false);
+    const cargando = ref(false);
     const cargandoStats = ref(false);
-    const error        = ref(null);
+    const error = ref(null);
 
     const meta = ref({ total: 0, per_page: 20, current_page: 1, last_page: 1 });
 
     const filtros = ref({
-        estado:          '',
+        estado: '',
         tipo_reporte_id: '',
-        desde:           '',
-        hasta:           '',
+        desde: '',
+        hasta: '',
     });
 
     const reporteSeleccionado = ref(null);
@@ -35,14 +35,14 @@ export const useReportesStore = defineStore('reportes', () => {
 
     async function cargarReportes(pagina = 1) {
         cargando.value = true;
-        error.value    = null;
+        error.value = null;
         try {
             const params = new URLSearchParams({ page: pagina, per_page: meta.value.per_page });
             Object.entries(filtros.value).forEach(([k, v]) => { if (v) params.set(k, v); });
 
-            const res  = await window.axios.get(`/api/portal/reportes?${params}`);
+            const res = await window.axios.get(`/api/portal/reportes?${params}`);
             items.value = res.data.data;
-            meta.value  = res.data.meta;
+            meta.value = res.data.meta;
         } catch (e) {
             error.value = 'No se pudieron cargar los reportes.';
         } finally {
@@ -53,8 +53,8 @@ export const useReportesStore = defineStore('reportes', () => {
     async function cargarStats() {
         cargandoStats.value = true;
         try {
-            const res    = await window.axios.get('/api/portal/stats');
-            stats.value  = res.data.data;
+            const res = await window.axios.get('/api/portal/stats');
+            stats.value = res.data.data;
         } catch (_) {
             // stats are non-critical
         } finally {

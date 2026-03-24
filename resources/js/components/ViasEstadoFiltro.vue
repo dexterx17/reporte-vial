@@ -1,115 +1,95 @@
 <template>
-  <div>
-    <!-- ── Título + km total ─────────────────────────────────── -->
-    <div class="flex items-end justify-between mb-3">
-      <h3 class="text-xs font-semibold uppercase tracking-widest text-slate-400">
-        Estado de Vías Rurales
-      </h3>
-      <span
-        v-if="mapaStore.totalKmRed"
-        class="text-xs text-slate-400 font-mono"
-      >{{ fmt(mapaStore.totalKmRed) }} km red</span>
-    </div>
-
-    <!-- ── Cargando ──────────────────────────────────────────── -->
-    <div v-if="mapaStore.cargandoEstados" class="space-y-2">
-      <div v-for="i in 3" :key="i" class="h-10 bg-slate-100 rounded-lg animate-pulse"></div>
-    </div>
-
-    <!-- ── Sin datos ──────────────────────────────────────────── -->
-    <div v-else-if="!mapaStore.estadosRurales.length" class="text-xs text-slate-400 italic">
-      Sin datos de estado disponibles.
-    </div>
-
-    <!-- ── Botones de estado ─────────────────────────────────── -->
-    <div v-else class="space-y-1.5">
-
-      <!-- Todos -->
-      <button
-        @click="mapaStore.setFiltroEstado('')"
-        class="estado-btn w-full"
-        :class="mapaStore.filtroEstadoRural === '' ? 'estado-btn-active bg-slate-700 text-white' : 'hover:bg-slate-50'"
-      >
-        <span class="flex items-center gap-2 flex-1 min-w-0">
-          <span class="w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0"></span>
-          <span class="text-sm font-medium truncate">Todas las vías</span>
-        </span>
-        <span class="flex items-center gap-2 shrink-0 text-right">
-          <span class="text-xs opacity-70">{{ fmt(mapaStore.totalKmRed) }} km</span>
-        </span>
-      </button>
-
-      <!-- Por estado -->
-      <button
-        v-for="est in mapaStore.estadosRurales"
-        :key="est.estado"
-        @click="mapaStore.setFiltroEstado(est.estado)"
-        class="estado-btn w-full"
-        :class="mapaStore.filtroEstadoRural === est.estado
-          ? `estado-btn-active text-white`
-          : 'hover:bg-slate-50'"
-        :style="mapaStore.filtroEstadoRural === est.estado
-          ? { backgroundColor: colorEstado(est.estado) }
-          : {}"
-      >
-        <span class="flex items-center gap-2 flex-1 min-w-0">
-          <span
-            class="w-2.5 h-2.5 rounded-full shrink-0"
-            :style="{ backgroundColor: colorEstado(est.estado) }"
-          ></span>
-          <span class="text-sm font-medium truncate">{{ est.estado }}</span>
-          <span class="text-xs opacity-60 shrink-0">{{ est.total_vias }} vías</span>
-        </span>
-
-        <!-- Barra + km -->
-        <span class="flex items-center gap-2 shrink-0">
-          <span class="text-xs font-mono opacity-80">{{ fmt(est.km_total) }} km</span>
-          <!-- Barra proporcional -->
-          <span class="w-12 h-1.5 bg-black/10 rounded-full overflow-hidden hidden sm:block">
-            <span
-              class="block h-full rounded-full"
-              :style="{
-                width: pct(est.km_total) + '%',
-                backgroundColor: mapaStore.filtroEstadoRural === est.estado ? 'white' : colorEstado(est.estado),
-              }"
-            ></span>
-          </span>
-        </span>
-      </button>
-    </div>
-
-    <!-- ── Panel destacado cuando hay filtro activo ──────────── -->
-    <Transition name="expand">
-      <div
-        v-if="mapaStore.filtroEstadoRural"
-        class="mt-3 rounded-xl p-3 text-white"
-        :style="{ backgroundColor: colorEstado(mapaStore.filtroEstadoRural) }"
-      >
-        <p class="text-xs font-semibold uppercase tracking-widest opacity-80 mb-1">
-          {{ mapaStore.filtroEstadoRural }}
-        </p>
-        <div class="flex items-end justify-between">
-          <div>
-            <p class="text-2xl font-bold leading-none">{{ fmt(mapaStore.kmFiltrados) }}</p>
-            <p class="text-xs opacity-80 mt-0.5">km de red vial</p>
-          </div>
-          <div class="text-right">
-            <p class="text-lg font-semibold leading-none">{{ mapaStore.viasFiltradas.toLocaleString('es-EC') }}</p>
-            <p class="text-xs opacity-80 mt-0.5">segmentos</p>
-          </div>
+    <div>
+        <!-- ── Título + km total ─────────────────────────────────── -->
+        <div class="flex items-end justify-between mb-3">
+            <h3 class="text-xs font-semibold uppercase tracking-widest text-slate-400">
+                Estado de Vías Rurales
+            </h3>
+            <span v-if="mapaStore.totalKmRed" class="text-xs text-slate-400 font-mono">{{ fmt(mapaStore.totalKmRed) }}
+                km red</span>
         </div>
-        <div class="mt-2 h-1.5 bg-white/20 rounded-full overflow-hidden">
-          <div
-            class="h-full bg-white/60 rounded-full"
-            :style="{ width: pct(mapaStore.kmFiltrados) + '%' }"
-          ></div>
+
+        <!-- ── Cargando ──────────────────────────────────────────── -->
+        <div v-if="mapaStore.cargandoEstados" class="space-y-2">
+            <div v-for="i in 3" :key="i" class="h-10 bg-slate-100 rounded-lg animate-pulse"></div>
         </div>
-        <p class="text-xs opacity-60 mt-1.5 text-right">
-          {{ pct(mapaStore.kmFiltrados).toFixed(1) }}% de la red provincial
-        </p>
-      </div>
-    </Transition>
-  </div>
+
+        <!-- ── Sin datos ──────────────────────────────────────────── -->
+        <div v-else-if="!mapaStore.estadosRurales.length" class="text-xs text-slate-400 italic">
+            Sin datos de estado disponibles.
+        </div>
+
+        <!-- ── Botones de estado ─────────────────────────────────── -->
+        <div v-else class="space-y-1.5">
+
+            <!-- Todos -->
+            <button @click="mapaStore.setFiltroEstado('')" class="estado-btn w-full"
+                :class="mapaStore.filtroEstadoRural === '' ? 'estado-btn-active bg-slate-700 text-white' : 'hover:bg-slate-50'">
+                <span class="flex items-center gap-2 flex-1 min-w-0">
+                    <span class="w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0"></span>
+                    <span class="text-sm font-medium truncate">Todas las vías</span>
+                </span>
+                <span class="flex items-center gap-2 shrink-0 text-right">
+                    <span class="text-xs opacity-70">{{ fmt(mapaStore.totalKmRed) }} km</span>
+                </span>
+            </button>
+
+            <!-- Por estado -->
+            <button v-for="est in mapaStore.estadosRurales" :key="est.estado"
+                @click="mapaStore.setFiltroEstado(est.estado)" class="estado-btn w-full" :class="mapaStore.filtroEstadoRural === est.estado
+                    ? `estado-btn-active text-white`
+                    : 'hover:bg-slate-50'" :style="mapaStore.filtroEstadoRural === est.estado
+            ? { backgroundColor: colorEstado(est.estado) }
+            : {}">
+                <span class="flex items-center gap-2 flex-1 min-w-0">
+                    <span class="w-2.5 h-2.5 rounded-full shrink-0"
+                        :style="{ backgroundColor: colorEstado(est.estado) }"></span>
+                    <span class="text-sm font-medium truncate">{{ est.estado }}</span>
+                    <span class="text-xs opacity-60 shrink-0">{{ est.total_vias }} vías</span>
+                </span>
+
+                <!-- Barra + km -->
+                <span class="flex items-center gap-2 shrink-0">
+                    <span class="text-xs font-mono opacity-80">{{ fmt(est.km_total) }} km</span>
+                    <!-- Barra proporcional -->
+                    <span class="w-12 h-1.5 bg-black/10 rounded-full overflow-hidden hidden sm:block">
+                        <span class="block h-full rounded-full" :style="{
+                            width: pct(est.km_total) + '%',
+                            backgroundColor: mapaStore.filtroEstadoRural === est.estado ? 'white' : colorEstado(est.estado),
+                        }"></span>
+                    </span>
+                </span>
+            </button>
+        </div>
+
+        <!-- ── Panel destacado cuando hay filtro activo ──────────── -->
+        <Transition name="expand">
+            <div v-if="mapaStore.filtroEstadoRural" class="mt-3 rounded-xl p-3 text-white"
+                :style="{ backgroundColor: colorEstado(mapaStore.filtroEstadoRural) }">
+                <p class="text-xs font-semibold uppercase tracking-widest opacity-80 mb-1">
+                    {{ mapaStore.filtroEstadoRural }}
+                </p>
+                <div class="flex items-end justify-between">
+                    <div>
+                        <p class="text-2xl font-bold leading-none">{{ fmt(mapaStore.kmFiltrados) }}</p>
+                        <p class="text-xs opacity-80 mt-0.5">km de red vial</p>
+                    </div>
+                    <div class="text-right">
+                        <p class="text-lg font-semibold leading-none">{{ mapaStore.viasFiltradas.toLocaleString('es-EC')
+                            }}</p>
+                        <p class="text-xs opacity-80 mt-0.5">segmentos</p>
+                    </div>
+                </div>
+                <div class="mt-2 h-1.5 bg-white/20 rounded-full overflow-hidden">
+                    <div class="h-full bg-white/60 rounded-full" :style="{ width: pct(mapaStore.kmFiltrados) + '%' }">
+                    </div>
+                </div>
+                <p class="text-xs opacity-60 mt-1.5 text-right">
+                    {{ pct(mapaStore.kmFiltrados).toFixed(1) }}% de la red provincial
+                </p>
+            </div>
+        </Transition>
+    </div>
 </template>
 
 <script setup>
@@ -119,14 +99,14 @@ const mapaStore = useMapaStore();
 
 // ── Colores de estado ─────────────────────────────────────────────
 const COLORES = {
-    'EXCELENTE':  '#15803D',
-    'MUY BUENO':  '#22C55E',
-    'BUENO':      '#86EFAC',
-    'REGULAR':    '#F59E0B',
-    'MALO':       '#EF4444',
-    'MUY MALO':   '#DC2626',
+    'EXCELENTE': '#15803D',
+    'MUY BUENO': '#22C55E',
+    'BUENO': '#86EFAC',
+    'REGULAR': '#F59E0B',
+    'MALO': '#EF4444',
+    'MUY MALO': '#DC2626',
     'DEFICIENTE': '#DC2626',
-    'PÉSIMO':     '#991B1B',
+    'PÉSIMO': '#991B1B',
     'SIN ESTADO': '#94A3B8',
 };
 
@@ -160,22 +140,30 @@ function pct(km) {
     cursor: pointer;
     text-align: left;
 }
+
 .estado-btn:not(.estado-btn-active):hover {
     border-color: #e2e8f0;
 }
+
 .estado-btn-active {
     border-color: transparent;
 }
-.expand-enter-active, .expand-leave-active {
+
+.expand-enter-active,
+.expand-leave-active {
     transition: all 0.25s ease;
     overflow: hidden;
 }
-.expand-enter-from, .expand-leave-to {
+
+.expand-enter-from,
+.expand-leave-to {
     opacity: 0;
     max-height: 0;
     margin-top: 0;
 }
-.expand-enter-to, .expand-leave-from {
+
+.expand-enter-to,
+.expand-leave-from {
     opacity: 1;
     max-height: 200px;
 }

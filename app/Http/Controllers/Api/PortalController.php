@@ -85,7 +85,6 @@ class PortalController extends Controller
             return response($json, 200)
                 ->header('Content-Type', 'application/json')
                 ->header('Cache-Control', 'public, max-age=3600');
-
         } catch (\Exception $e) {
             Log::error('PortalController: error GeoJSON rurales', ['error' => $e->getMessage()]);
             return response('{"type":"FeatureCollection","features":[]}', 200)
@@ -121,10 +120,10 @@ class PortalController extends Controller
                     ORDER BY km_total DESC
                 ");
 
-                $totalKm = array_sum(array_map(fn ($r) => (float) $r->km_total, $rows));
+                $totalKm = array_sum(array_map(fn($r) => (float) $r->km_total, $rows));
 
                 return [
-                    'estados'  => array_map(fn ($r) => [
+                    'estados'  => array_map(fn($r) => [
                         'estado'     => $r->estado,
                         'total_vias' => (int) $r->total_vias,
                         'km_total'   => (float) $r->km_total,
@@ -208,8 +207,17 @@ class PortalController extends Controller
         ]);
 
         $query = Reporte::with(['tipoIncidente', 'reporteGeografico', 'multimedia'])
-            ->select(['id', 'codigo', 'tipo_reporte_id', 'descripcion',
-                      'fecha_reporte', 'latitud', 'longitud', 'estado', 'canal'])
+            ->select([
+                'id',
+                'codigo',
+                'tipo_reporte_id',
+                'descripcion',
+                'fecha_reporte',
+                'latitud',
+                'longitud',
+                'estado',
+                'canal'
+            ])
             ->orderByDesc('fecha_reporte');
 
         if ($request->filled('estado')) {
@@ -227,7 +235,7 @@ class PortalController extends Controller
 
         $paginated = $query->paginate($request->integer('per_page', 20));
 
-        $items = $paginated->getCollection()->map(fn ($r) => $this->serializeReporte($r));
+        $items = $paginated->getCollection()->map(fn($r) => $this->serializeReporte($r));
 
         return response()->json([
             'success' => true,
@@ -248,14 +256,23 @@ class PortalController extends Controller
     public function reporte(string $codigo): JsonResponse
     {
         $r = Reporte::with(['tipoIncidente', 'reporteGeografico', 'multimedia'])
-            ->select(['id', 'codigo', 'tipo_reporte_id', 'descripcion',
-                      'fecha_reporte', 'latitud', 'longitud', 'estado', 'canal'])
+            ->select([
+                'id',
+                'codigo',
+                'tipo_reporte_id',
+                'descripcion',
+                'fecha_reporte',
+                'latitud',
+                'longitud',
+                'estado',
+                'canal'
+            ])
             ->where('codigo', $codigo)
             ->firstOrFail();
 
         $data              = $this->serializeReporte($r);
         $data['fotos']     = $r->multimedia
-            ->map(fn ($m) => asset('storage/' . $m->url))
+            ->map(fn($m) => asset('storage/' . $m->url))
             ->values();
 
         return response()->json(['success' => true, 'data' => $data]);
@@ -282,7 +299,7 @@ class PortalController extends Controller
                 ->orderByRaw('count(*) desc')
                 ->limit(6)
                 ->get()
-                ->map(fn ($r) => ['nombre' => $r->nombre, 'sigla' => $r->sigla, 'total' => (int) $r->total]);
+                ->map(fn($r) => ['nombre' => $r->nombre, 'sigla' => $r->sigla, 'total' => (int) $r->total]);
 
             return [
                 'total'         => Reporte::count(),

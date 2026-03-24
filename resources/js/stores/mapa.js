@@ -8,14 +8,14 @@ export const useMapaStore = defineStore('mapa', () => {
         reportes: { visible: true, loaded: false, error: false },
     });
 
-    const cargando      = ref(false);
+    const cargando = ref(false);
     const featureActiva = ref(null);
 
     // ── Filtro de estado de vías rurales ────────────────────────────
     const filtroEstadoRural = ref('');         // '' = todos
-    const estadosRurales    = ref([]);          // [{ estado, total_vias, km_total }]
-    const totalKmRed        = ref(0);           // km totales de toda la red
-    const cargandoEstados   = ref(false);
+    const estadosRurales = ref([]);          // [{ estado, total_vias, km_total }]
+    const totalKmRed = ref(0);           // km totales de toda la red
+    const cargandoEstados = ref(false);
 
     // Km del estado seleccionado (o total si no hay filtro)
     const kmFiltrados = computed(() => {
@@ -40,7 +40,7 @@ export const useMapaStore = defineStore('mapa', () => {
     function setCapaLoaded(nombre, ok = true) {
         if (capas.value[nombre]) {
             capas.value[nombre].loaded = ok;
-            capas.value[nombre].error  = !ok;
+            capas.value[nombre].error = !ok;
         }
     }
 
@@ -62,7 +62,7 @@ export const useMapaStore = defineStore('mapa', () => {
         try {
             const res = await window.axios.get('/api/portal/vias/rurales/estados');
             estadosRurales.value = res.data.data.estados ?? [];
-            totalKmRed.value     = res.data.data.total_km ?? 0;
+            totalKmRed.value = res.data.data.total_km ?? 0;
         } catch (_) {
             // no-op — el filtro seguirá sin datos de km
         } finally {
