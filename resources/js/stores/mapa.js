@@ -99,6 +99,17 @@ export const useMapaStore = defineStore('mapa', () => {
         }
     }
 
+    function resetParaRecarga() {
+        estadosRurales.value = [];
+        totalKmRed.value     = 0;
+        statsCanton.value    = [];
+        // Marcar capas como no cargadas para que loadAllLayers las recargue
+        Object.keys(capas.value).forEach(k => {
+            capas.value[k].loaded = false;
+            capas.value[k].error  = false;
+        });
+    }
+
     return {
         capas, cargando, featureActiva,
         filtroEstadoRural, estadosRurales, totalKmRed, cargandoEstados,
@@ -106,7 +117,7 @@ export const useMapaStore = defineStore('mapa', () => {
         kmFiltrados, viasFiltradas,
         toggleCapa, setCapaLoaded, seleccionarFeature, limpiarSeleccion,
         setFiltroEstado, setFiltroTerritorial, limpiarFiltros,
-        cargarEstadosRurales, cargarStatsCanton,
+        cargarEstadosRurales, cargarStatsCanton, resetParaRecarga,
     };
 });
 

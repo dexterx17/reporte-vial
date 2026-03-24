@@ -28,7 +28,7 @@ class PortalController extends Controller
      */
     public function viasRuralesGeoJson(): Response
     {
-        $cacheKey = 'portal.geojson.rurales.v2';
+        $cacheKey = 'portal.geojson.rurales.v5';
 
         $cached = Cache::get($cacheKey);
         if ($cached && str_contains($cached, '"Feature"')) {
@@ -54,9 +54,7 @@ class PortalController extends Controller
                 FROM (
                     SELECT json_build_object(
                         'type',     'Feature',
-                        'geometry', ST_AsGeoJSON(
-                            ST_SimplifyPreserveTopology(ST_Transform({$geomCol}, 4326), 0.00003),
-                        6)::json,
+                        'geometry', public.ST_AsGeoJSON(public.ST_Transform({$geomCol}, 4326))::json,
                         'properties', json_build_object(
                             'id',          {$idCol},
                             'nombre',      COALESCE({$nombreCol}, ''),
@@ -148,46 +146,53 @@ class PortalController extends Controller
      */
     public function viasUrbanasGeoJson(): Response
     {
-        $json = Cache::remember('portal.geojson.urbanas', 3600, function () {
-            $cfg       = config('geodata.urbano');
-            $qualified = "\"{$cfg['schema']}\".\"{$cfg['table']}\"";
-            $geomCol   = $cfg['geom_column'];
+        $cacheKey  = 'portal.geojson.urbanas.v3';
+        $cached    = Cache::get($cacheKey);
+        if ($cached && str_contains($cached, '"Feature"')) {
+            return response($cached, 200)
+                ->header('Content-Type', 'application/json')
+                ->header('Cache-Control', 'public, max-age=3600');
+        }
 
-            try {
-                $row = DB::selectOne("
+        $cfg       = config('geodata.urbano');
+        $qualified = "\"{$cfg['schema']}\".\"{$cfg['table']}\"";
+        $geomCol   = $cfg['geom_column'];
+
+        try {
+            $row = DB::selectOne("
+                SELECT json_build_object(
+                    'type', 'FeatureCollection',
+                    'features', COALESCE(json_agg(f), '[]'::json)
+                ) AS geojson
+                FROM (
                     SELECT json_build_object(
-                        'type', 'FeatureCollection',
-                        'features', COALESCE(json_agg(f), '[]'::json)
-                    ) AS geojson
-                    FROM (
-                        SELECT json_build_object(
-                            'type', 'Feature',
-                            'geometry', ST_AsGeoJSON(
-                                ST_SimplifyPreserveTopology(ST_Transform({$geomCol}, 4326), 0.0001)
-                            )::json,
-                            'properties', json_build_object(
-                                'id',           gid,
-                                'nombre',       descripcio,
-                                'detalle',      descrip_ii,
-                                'jurisdiccion', 'Municipio de Ambato',
-                                'capa',         'urbana'
-                            )
-                        ) AS f
-                        FROM {$qualified}
-                        WHERE {$geomCol} IS NOT NULL
-                    ) sub
-                ");
+                        'type', 'Feature',
+                        'geometry', public.ST_AsGeoJSON(public.ST_Transform({$geomCol}, 4326))::json,
+                        'properties', json_build_object(
+                            'id',           gid,
+                            'nombre',       descripcio,
+                            'detalle',      descrip_ii,
+                            'jurisdiccion', 'Municipio de Ambato',
+                            'capa',         'urbana'
+                        )
+                    ) AS f
+                    FROM {$qualified}
+                    WHERE {$geomCol} IS NOT NULL
+                ) sub
+            ");
 
-                return $row->geojson;
-            } catch (\Exception $e) {
-                Log::error('PortalController: error GeoJSON urbanas', ['error' => $e->getMessage()]);
-                return '{"type":"FeatureCollection","features":[]}';
+            if (str_contains($json, '"Feature"')) {
+                Cache::put($cacheKey, $json, 3600);
             }
-        });
 
-        return response($json, 200)
-            ->header('Content-Type', 'application/json')
-            ->header('Cache-Control', 'public, max-age=3600');
+            return response($json, 200)
+                ->header('Content-Type', 'application/json')
+                ->header('Cache-Control', 'public, max-age=3600');
+        } catch (\Exception $e) {
+            Log::error('PortalController: error GeoJSON urbanas', ['error' => $e->getMessage()]);
+            return response('{"type":"FeatureCollection","features":[]}', 200)
+                ->header('Content-Type', 'application/json');
+        }
     }
 
     // ------------------------------------------------------------------
@@ -323,9 +328,32 @@ class PortalController extends Controller
      * GET /api/portal/territorio/limite
      * GeoJSON del límite provincial de Tungurahua.
      */
+    /**
+     * POST /api/portal/cache-clear
+     * Fuerza la regeneración de todos los GeoJSON cacheados del portal.
+     */
+    public function clearPortalCache(): JsonResponse
+    {
+        $keys = [
+            'portal.geojson.rurales.v5',
+            'portal.geojson.cantones.v4',
+            'portal.geojson.parroquias.v4',
+            'portal.geojson.limite.v2',
+            'portal.geojson.urbanas.v3',
+            'portal.estados.rurales',
+            'portal.stats',
+            'portal.stats.canton',
+        ];
+        foreach ($keys as $key) {
+            Cache::forget($key);
+        }
+        Log::info('Portal: caché limpiado manualmente');
+        return response()->json(['success' => true, 'message' => 'Caché limpiado. Las capas se recalcularán en la próxima solicitud.']);
+    }
+
     public function limiteProvincialGeoJson(): Response
     {
-        $json = Cache::remember('portal.geojson.limite', 86400, function () {
+        $json = Cache::remember('portal.geojson.limite.v2', 86400, function () {
             try {
                 $row = DB::selectOne("
                     SELECT json_build_object(
@@ -335,7 +363,7 @@ class PortalController extends Controller
                     FROM (
                         SELECT json_build_object(
                             'type',     'Feature',
-                            'geometry', ST_AsGeoJSON(ST_Transform(geom, 4326))::json,
+                            'geometry', public.ST_AsGeoJSON(public.ST_Transform(geom, 4326))::json,
                             'properties', json_build_object(
                                 'id',        id,
                                 'provincia', COALESCE(provincia, ''),
@@ -363,7 +391,7 @@ class PortalController extends Controller
      */
     public function cantonesGeoJson(): Response
     {
-        $json = Cache::remember('portal.geojson.cantones.v2', 3600, function () {
+        $json = Cache::remember('portal.geojson.cantones.v4', 3600, function () {
             $schema    = config('geodata.schema', 'public');
             $table     = config('geodata.table', 'vias_tungurahua');
             $geomCol   = config('geodata.geom_column', 'geom');
@@ -380,9 +408,7 @@ class PortalController extends Controller
                     FROM (
                         SELECT json_build_object(
                             'type',     'Feature',
-                            'geometry', ST_AsGeoJSON(
-                                ST_SimplifyPreserveTopology(ST_Transform(c.geom, 4326), 0.001),
-                            6)::json,
+                            'geometry', public.ST_AsGeoJSON(public.ST_Transform(c.geom, 4326))::json,
                             'properties', json_build_object(
                                 'id',        c.id,
                                 'canton',    COALESCE(c.canton, ''),
@@ -423,7 +449,7 @@ class PortalController extends Controller
      */
     public function parroquiasGeoJson(): Response
     {
-        $json = Cache::remember('portal.geojson.parroquias.v2', 3600, function () {
+        $json = Cache::remember('portal.geojson.parroquias.v4', 3600, function () {
             $schema    = config('geodata.schema', 'public');
             $table     = config('geodata.table', 'vias_tungurahua');
             $geomCol   = config('geodata.geom_column', 'geom');
@@ -438,9 +464,7 @@ class PortalController extends Controller
                     FROM (
                         SELECT json_build_object(
                             'type',     'Feature',
-                            'geometry', ST_AsGeoJSON(
-                                ST_SimplifyPreserveTopology(ST_Transform(p.geom, 4326), 0.001),
-                            6)::json,
+                            'geometry', public.ST_AsGeoJSON(public.ST_Transform(p.geom, 4326))::json,
                             'properties', json_build_object(
                                 'id',          p.id,
                                 'parroquia',   COALESCE(p.parroquia, ''),

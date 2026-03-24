@@ -24,13 +24,15 @@
 
             <!-- Todos -->
             <button @click="mapaStore.setFiltroEstado('')" class="estado-btn w-full"
-                :class="mapaStore.filtroEstadoRural === '' ? 'estado-btn-active bg-slate-700 text-white' : 'hover:bg-slate-50'">
+                :class="mapaStore.filtroEstadoRural === '' ? 'estado-btn-active' : 'hover:bg-slate-50'"
+                :style="mapaStore.filtroEstadoRural === '' ? { backgroundColor: '#1a5c34', color: 'white' } : {}">
                 <span class="flex items-center gap-2 flex-1 min-w-0">
-                    <span class="w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0"></span>
+                    <span class="w-2.5 h-2.5 rounded-full shrink-0"
+                        :style="{ backgroundColor: mapaStore.filtroEstadoRural === '' ? 'rgba(255,255,255,0.65)' : '#94A3B8' }"></span>
                     <span class="text-sm font-medium truncate">Todas las vías</span>
                 </span>
                 <span class="flex items-center gap-2 shrink-0 text-right">
-                    <span class="text-xs opacity-70">{{ fmt(mapaStore.totalKmRed) }} km</span>
+                    <span class="text-xs" :style="{ opacity: mapaStore.filtroEstadoRural === '' ? '0.85' : '0.6' }">{{ fmt(mapaStore.totalKmRed) }} km</span>
                 </span>
             </button>
 
@@ -147,6 +149,7 @@ function pct(km) {
 
 .estado-btn-active {
     border-color: transparent;
+    color: white;
 }
 
 .expand-enter-active,

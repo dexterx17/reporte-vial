@@ -65,16 +65,30 @@
                     </div>
                 </div>
 
-                <!-- Botón ver reportes -->
-                <RouterLink to="/reportes" class="flex items-center justify-center gap-2 w-full py-2.5 px-4 rounded-xl
-                 text-sm font-medium text-white transition-colors" style="background-color: var(--color-hgpt-800);">
+                <!-- Herramientas -->
+                <div class="flex items-center justify-between gap-2">
+                    <RouterLink to="/reportes" class="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl
+                     text-sm font-medium text-white transition-colors" style="background-color: var(--color-hgpt-800);">
                     <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                         <path
                             d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"
                             stroke-linecap="round" stroke-linejoin="round" />
                     </svg>
-                    Ver todos los reportes
-                </RouterLink>
+                        Ver todos los reportes
+                    </RouterLink>
+                    <!-- Botón limpiar caché -->
+                    <button @click="clearCache" :disabled="limpiandoCache"
+                        class="flex items-center justify-center p-2.5 rounded-xl border border-slate-200
+                               text-slate-500 hover:text-red-600 hover:border-red-200 hover:bg-red-50
+                               disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                        title="Forzar recarga de capas (limpiar caché)">
+                        <svg class="w-4 h-4" :class="{ 'animate-spin': limpiandoCache }" fill="none"
+                            viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                                stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                    </button>
+                </div>
 
             </div>
         </aside>
@@ -186,6 +200,46 @@ const cargandoCapas = ref(true);
 
 let map = null;
 let popup = null;
+const limpiandoCache  = ref(false);
+const portalNocache   = ref('');   // '?v=timestamp' tras cache-clear
+
+// ── Helper fetch con cache-busting ───────────────────────────────
+function portalFetch(url) {
+    const opts = portalNocache.value ? { cache: 'reload' } : {};
+    return fetch(url + portalNocache.value, opts).then(r => r.json());
+}
+
+// ── Limpiar caché del portal ──────────────────────────────────
+async function clearCache() {
+    limpiandoCache.value = true;
+    try {
+        await fetch('/api/portal/cache-clear', {
+            method: 'POST',
+            cache: 'no-store',
+            headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content ?? '' },
+        });
+        // Activar modo no-cache para todos los fetch siguientes
+        portalNocache.value = '?v=' + Date.now();
+        // Resetear estado de stores para que recarguen
+        mapaStore.resetParaRecarga();
+        mapaStore.limpiarFiltros();
+        // Destruir mapa y reiniciar
+        map?.remove();
+        map = null;
+        await new Promise(r => setTimeout(r, 200));
+        initMap();
+        // Recargar datos del panel lateral
+        await Promise.allSettled([
+            mapaStore.cargarEstadosRurales(),
+            mapaStore.cargarStatsCanton(),
+            reportesStore.cargarStats(),
+        ]);
+    } catch (e) {
+        console.warn('Error limpiando caché:', e);
+    } finally {
+        limpiandoCache.value = false;
+    }
+}
 
 // ── Ciclo de vida ────────────────────────────────────────────────────
 onMounted(async () => {
@@ -228,9 +282,9 @@ async function loadAllLayers() {
     cargandoCapas.value = true;
 
     const [limite, rurales, urbanas] = await Promise.allSettled([
-        fetch('/api/portal/territorio/limite').then(r => r.json()),
-        fetch('/api/portal/vias/rurales').then(r => r.json()),
-        fetch('/api/portal/vias/urbanas').then(r => r.json()),
+        portalFetch('/api/portal/territorio/limite'),
+        portalFetch('/api/portal/vias/rurales'),
+        portalFetch('/api/portal/vias/urbanas'),
     ]);
 
     // ── 1. Límite provincial (fondo, siempre visible) ──────────────
@@ -411,7 +465,7 @@ function attachPopup(layerId) {
 function buildViaPopupHtml(props) {
     const color = props.capa === 'rural' ? colorEstado(props.estado) : '#2563EB';
     const estado = props.estado ?? '—';
-    const km = props.longitud_km
+    const km = props.longitud_km != null
         ? `${Number(props.longitud_km).toLocaleString('es-EC', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km`
         : null;
 
@@ -483,7 +537,7 @@ async function loadTerritorialLayer(tipo) {
     if (map?.getSource(tipo)) return; // ya registrada — solo relanzar visibilidad
     if (!map?.isStyleLoaded()) return;
     try {
-        const data = await fetch(`/api/portal/territorio/${tipo}`).then(r => r.json());
+        const data = await portalFetch(`/api/portal/territorio/${tipo}`);
         if (!data?.features?.length) return;
         const kms = data.features.map(f => f.properties?.km_vias ?? 0);
         const maxKm = Math.max(...kms, 1);
@@ -495,14 +549,14 @@ async function loadTerritorialLayer(tipo) {
                 paint: {
                     'fill-color': [
                         'interpolate', ['linear'], ['coalesce', ['get', 'km_vias'], 0],
-                        0, '#EDE9FE', maxKm * 0.25, '#A78BFA', maxKm * 0.75, '#7C3AED', maxKm, '#4C1D95',
+                        0, '#EDE9FE', maxKm * 0.25, '#DDD6FE', maxKm * 0.75, '#C4B5FD', maxKm, '#A78BFA',
                     ],
-                    'fill-opacity': 0.45,
+                    'fill-opacity': 0.08,
                 },
             });
             map.addLayer({
                 id: 'layer-cantones-line', type: 'line', source: 'cantones',
-                paint: { 'line-color': '#7C3AED', 'line-width': 1.5, 'line-opacity': 0.8 },
+                paint: { 'line-color': '#7C3AED', 'line-width': 1.5, 'line-opacity': 0.9 },
             });
             map.on('click', 'layer-cantones-fill', (e) => {
                 const p = e.features[0].properties;
@@ -518,14 +572,14 @@ async function loadTerritorialLayer(tipo) {
                 paint: {
                     'fill-color': [
                         'interpolate', ['linear'], ['coalesce', ['get', 'km_vias'], 0],
-                        0, '#FCE7F3', maxKm * 0.25, '#F9A8D4', maxKm * 0.75, '#DB2777', maxKm, '#831843',
+                        0, '#FCE7F3', maxKm * 0.25, '#FBCFE8', maxKm * 0.75, '#F9A8D4', maxKm, '#F472B6',
                     ],
-                    'fill-opacity': 0.40,
+                    'fill-opacity': 0.08,
                 },
             });
             map.addLayer({
                 id: 'layer-parroquias-line', type: 'line', source: 'parroquias',
-                paint: { 'line-color': '#DB2777', 'line-width': 1, 'line-opacity': 0.7 },
+                paint: { 'line-color': '#DB2777', 'line-width': 1.2, 'line-opacity': 0.85 },
             });
             map.on('click', 'layer-parroquias-fill', (e) => {
                 const p = e.features[0].properties;
@@ -568,10 +622,35 @@ watch(
 watch(() => mapaStore.capas.cantones?.visible, (v) => { if (v) loadTerritorialLayer('cantones'); });
 watch(() => mapaStore.capas.parroquias?.visible, (v) => { if (v) loadTerritorialLayer('parroquias'); });
 
-// ── Watcher: filtro territorial → setFilter en rurales ──────────────
+// ── Watcher: filtro territorial → setFilter en rurales + highlight capas ──
 watch(
     () => mapaStore.filtroTerritorial,
     (filtro) => {
+        // Highlight del cantón seleccionado
+        if (map?.getLayer('layer-cantones-fill')) {
+            if (filtro?.tipo === 'canton') {
+                map.setPaintProperty('layer-cantones-fill', 'fill-opacity',
+                    ['case', ['==', ['get', 'canton'], filtro.nombre], 0.42, 0.06]);
+                map.setPaintProperty('layer-cantones-line', 'line-width',
+                    ['case', ['==', ['get', 'canton'], filtro.nombre], 2.8, 1.5]);
+            } else {
+                map.setPaintProperty('layer-cantones-fill', 'fill-opacity', 0.08);
+                map.setPaintProperty('layer-cantones-line', 'line-width', 1.5);
+            }
+        }
+        // Highlight de la parroquia seleccionada
+        if (map?.getLayer('layer-parroquias-fill')) {
+            if (filtro?.tipo === 'parroquia') {
+                map.setPaintProperty('layer-parroquias-fill', 'fill-opacity',
+                    ['case', ['==', ['get', 'parroquia'], filtro.nombre], 0.42, 0.06]);
+                map.setPaintProperty('layer-parroquias-line', 'line-width',
+                    ['case', ['==', ['get', 'parroquia'], filtro.nombre], 2.5, 1.2]);
+            } else {
+                map.setPaintProperty('layer-parroquias-fill', 'fill-opacity', 0.08);
+                map.setPaintProperty('layer-parroquias-line', 'line-width', 1.2);
+            }
+        }
+        // Filtro de vías rurales
         if (!map?.getLayer('layer-rurales')) return;
         if (filtro?.tipo === 'canton') {
             map.setFilter('layer-rurales', ['==', ['get', 'canton'], filtro.nombre]);

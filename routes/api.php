@@ -24,6 +24,7 @@ Route::prefix('portal')->middleware('throttle:120,1')->group(function () {
     Route::get('/reportes',              [PortalController::class, 'reportes']);
     Route::get('/reportes/{codigo}',     [PortalController::class, 'reporte']);
     Route::get('/stats',                 [PortalController::class, 'stats']);
+    Route::post('/cache-clear',          [PortalController::class, 'clearPortalCache']);
 });
 
 Route::prefix('incidentes')->group(function () {
