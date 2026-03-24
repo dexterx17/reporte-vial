@@ -101,12 +101,12 @@ export const useMapaStore = defineStore('mapa', () => {
 
     function resetParaRecarga() {
         estadosRurales.value = [];
-        totalKmRed.value     = 0;
-        statsCanton.value    = [];
+        totalKmRed.value = 0;
+        statsCanton.value = [];
         // Marcar capas como no cargadas para que loadAllLayers las recargue
         Object.keys(capas.value).forEach(k => {
             capas.value[k].loaded = false;
-            capas.value[k].error  = false;
+            capas.value[k].error = false;
         });
     }
 

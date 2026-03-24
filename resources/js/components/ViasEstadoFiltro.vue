@@ -32,7 +32,8 @@
                     <span class="text-sm font-medium truncate">Todas las vías</span>
                 </span>
                 <span class="flex items-center gap-2 shrink-0 text-right">
-                    <span class="text-xs" :style="{ opacity: mapaStore.filtroEstadoRural === '' ? '0.85' : '0.6' }">{{ fmt(mapaStore.totalKmRed) }} km</span>
+                    <span class="text-xs" :style="{ opacity: mapaStore.filtroEstadoRural === '' ? '0.85' : '0.6' }">{{
+                        fmt(mapaStore.totalKmRed) }} km</span>
                 </span>
             </button>
 
@@ -41,8 +42,8 @@
                 @click="mapaStore.setFiltroEstado(est.estado)" class="estado-btn w-full" :class="mapaStore.filtroEstadoRural === est.estado
                     ? `estado-btn-active text-white`
                     : 'hover:bg-slate-50'" :style="mapaStore.filtroEstadoRural === est.estado
-            ? { backgroundColor: colorEstado(est.estado) }
-            : {}">
+                        ? { backgroundColor: colorEstado(est.estado) }
+                        : {}">
                 <span class="flex items-center gap-2 flex-1 min-w-0">
                     <span class="w-2.5 h-2.5 rounded-full shrink-0"
                         :style="{ backgroundColor: colorEstado(est.estado) }"></span>
@@ -78,7 +79,7 @@
                     </div>
                     <div class="text-right">
                         <p class="text-lg font-semibold leading-none">{{ mapaStore.viasFiltradas.toLocaleString('es-EC')
-                            }}</p>
+                        }}</p>
                         <p class="text-xs opacity-80 mt-0.5">segmentos</p>
                     </div>
                 </div>

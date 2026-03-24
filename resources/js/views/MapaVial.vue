@@ -68,23 +68,24 @@
                 <!-- Herramientas -->
                 <div class="flex items-center justify-between gap-2">
                     <RouterLink to="/reportes" class="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl
-                     text-sm font-medium text-white transition-colors" style="background-color: var(--color-hgpt-800);">
-                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path
-                            d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"
-                            stroke-linecap="round" stroke-linejoin="round" />
-                    </svg>
+                     text-sm font-medium text-white transition-colors"
+                        style="background-color: var(--color-hgpt-800);">
+                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path
+                                d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"
+                                stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
                         Ver todos los reportes
                     </RouterLink>
                     <!-- Botón limpiar caché -->
-                    <button @click="clearCache" :disabled="limpiandoCache"
-                        class="flex items-center justify-center p-2.5 rounded-xl border border-slate-200
+                    <button @click="clearCache" :disabled="limpiandoCache" class="flex items-center justify-center p-2.5 rounded-xl border border-slate-200
                                text-slate-500 hover:text-red-600 hover:border-red-200 hover:bg-red-50
                                disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                         title="Forzar recarga de capas (limpiar caché)">
-                        <svg class="w-4 h-4" :class="{ 'animate-spin': limpiandoCache }" fill="none"
-                            viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                            <path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                        <svg class="w-4 h-4" :class="{ 'animate-spin': limpiandoCache }" fill="none" viewBox="0 0 24 24"
+                            stroke="currentColor" stroke-width="2">
+                            <path
+                                d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
                                 stroke-linecap="round" stroke-linejoin="round" />
                         </svg>
                     </button>
@@ -200,8 +201,8 @@ const cargandoCapas = ref(true);
 
 let map = null;
 let popup = null;
-const limpiandoCache  = ref(false);
-const portalNocache   = ref('');   // '?v=timestamp' tras cache-clear
+const limpiandoCache = ref(false);
+const portalNocache = ref('');   // '?v=timestamp' tras cache-clear
 
 // ── Helper fetch con cache-busting ───────────────────────────────
 function portalFetch(url) {
