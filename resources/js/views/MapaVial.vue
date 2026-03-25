@@ -651,14 +651,14 @@ watch(
                 map.setPaintProperty('layer-parroquias-line', 'line-width', 1.2);
             }
         }
-        // Filtro de vías rurales
+        // Filtro de vías rurales (upcase para tolerar diferencias de capitalización)
         if (!map?.getLayer('layer-rurales')) return;
         if (filtro?.tipo === 'canton') {
-            map.setFilter('layer-rurales', ['==', ['get', 'canton'], filtro.nombre]);
+            map.setFilter('layer-rurales', ['==', ['upcase', ['get', 'canton']], filtro.nombre.toUpperCase()]);
         } else if (filtro?.tipo === 'parroquia') {
             map.setFilter('layer-rurales', ['all',
-                ['==', ['get', 'parroquia'], filtro.nombre],
-                ['==', ['get', 'canton'], filtro.canton],
+                ['==', ['upcase', ['get', 'parroquia']], filtro.nombre.toUpperCase()],
+                ['==', ['upcase', ['get', 'canton']], filtro.canton.toUpperCase()],
             ]);
         } else {
             // restaurar filtro de estado si existe, o quitar todo

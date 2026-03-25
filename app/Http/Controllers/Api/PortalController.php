@@ -336,8 +336,8 @@ class PortalController extends Controller
     {
         $keys = [
             'portal.geojson.rurales.v5',
-            'portal.geojson.cantones.v4',
-            'portal.geojson.parroquias.v4',
+            'portal.geojson.cantones.v5',
+            'portal.geojson.parroquias.v5',
             'portal.geojson.limite.v2',
             'portal.geojson.urbanas.v3',
             'portal.estados.rurales',
@@ -391,7 +391,7 @@ class PortalController extends Controller
      */
     public function cantonesGeoJson(): Response
     {
-        $json = Cache::remember('portal.geojson.cantones.v4', 3600, function () {
+        $json = Cache::remember('portal.geojson.cantones.v5', 3600, function () {
             $schema    = config('geodata.schema', 'public');
             $table     = config('geodata.table', 'vias_tungurahua');
             $geomCol   = config('geodata.geom_column', 'geom');
@@ -408,7 +408,11 @@ class PortalController extends Controller
                     FROM (
                         SELECT json_build_object(
                             'type',     'Feature',
-                            'geometry', public.ST_AsGeoJSON(public.ST_Transform(c.geom, 4326))::json,
+                            'geometry', public.ST_AsGeoJSON(
+                                            public.ST_SimplifyPreserveTopology(
+                                                public.ST_Transform(c.geom, 4326), 0.002
+                                            ), 5
+                                        )::json,
                             'properties', json_build_object(
                                 'id',        c.id,
                                 'canton',    COALESCE(c.canton, ''),
@@ -449,11 +453,11 @@ class PortalController extends Controller
      */
     public function parroquiasGeoJson(): Response
     {
-        $json = Cache::remember('portal.geojson.parroquias.v4', 3600, function () {
+        $json = Cache::remember('portal.geojson.parroquias.v5', 3600, function () {
             $schema    = config('geodata.schema', 'public');
             $table     = config('geodata.table', 'vias_tungurahua');
             $geomCol   = config('geodata.geom_column', 'geom');
-            $viasQ     = "\"{$schema}\".\"{$table}\"";
+            $viasQ     = "\"${schema}\".\"${table}\"";
 
             try {
                 $row = DB::selectOne("
@@ -464,7 +468,11 @@ class PortalController extends Controller
                     FROM (
                         SELECT json_build_object(
                             'type',     'Feature',
-                            'geometry', public.ST_AsGeoJSON(public.ST_Transform(p.geom, 4326))::json,
+                            'geometry', public.ST_AsGeoJSON(
+                                            public.ST_SimplifyPreserveTopology(
+                                                public.ST_Transform(p.geom, 4326), 0.001
+                                            ), 5
+                                        )::json,
                             'properties', json_build_object(
                                 'id',          p.id,
                                 'parroquia',   COALESCE(p.parroquia, ''),
