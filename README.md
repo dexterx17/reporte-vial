@@ -1,13 +1,121 @@
-# ReporteVialTungurahua API
+# ReporteVialTungurahua
 
-A Laravel 12 REST API for receiving and managing road incident reports in the Tungurahua province of Ecuador. The system supports geospatial matching against rural and urban road network layers via PostGIS, deduplication of nearby reports, multimedia attachment uploads, and jurisdiction determination between the Gobierno Provincial de Tungurahua (HGPT) and the Municipio de Ambato.
+Sistema de gestión de reportes viales e incidentes para la provincia de Tungurahua (Ecuador). Comprende una **API REST Laravel** para recibir reportes desde el bot de WhatsApp y un **Portal Vial web** (SPA Vue 3) para visualización y análisis de la red vial provincial.
 
 ## Tech Stack
 
-- **Laravel 12** – PHP framework
-- **PostgreSQL + PostGIS** – Production database with geospatial support
-- **SQLite (in-memory)** – Test database
-- **PHP 8.3+**
+- **Laravel 12** — API REST + backend
+- **Vue 3 + Pinia + MapLibre GL JS** — Portal web SPA
+- **PostgreSQL + PostGIS** — Base de datos geoespacial
+- **Vite + Tailwind CSS** — Build frontend
+
+---
+
+## Portal Vial Web
+
+El Portal Vial es una SPA Vue 3 accesible en `/vias/`. Permite explorar y analizar la red vial provincial de Tungurahua de forma interactiva.
+
+### Capas del mapa
+
+| Capa | Descripción | Por defecto |
+|------|-------------|-------------|
+| **Límite Provincial** | Contorno del límite administrativo de Tungurahua | Activa |
+| **Vías Rurales (HGPT)** | Red vial rural bajo responsabilidad del Gobierno Provincial; coloreada por estado de la vía | Activa |
+| **Vías Urbanas (Ambato)** | Red vial urbana bajo responsabilidad del Municipio de Ambato | Activa |
+| **Cantones (km de red)** | Polígonos de cantones con coropleta proporcional a km de red vial; clickeables | Inactiva (lazy) |
+| **Parroquias (km de red)** | Polígonos de parroquias con coropleta proporcional a km de red vial; clickeables | Inactiva (lazy) |
+| **Reportes Ciudadanos** | Puntos georeferenciados de reportes recibidos (clustered) | Activa |
+
+Las capas de Cantones y Parroquias se cargan bajo demanda (lazy) — el GeoJSON solo se descarga la primera vez que se activa cada capa.
+
+### Estados de vías rurales
+
+Las vías rurales se colorean según su estado:
+
+| Color | Estado |
+|-------|--------|
+| 🟢 Verde oscuro | EXCELENTE |
+| 🟢 Verde | MUY BUENO |
+| 🟩 Verde claro | BUENO |
+| 🟡 Amarillo | REGULAR |
+| 🔴 Rojo | MALO |
+| 🔴 Rojo oscuro | MUY MALO / DEFICIENTE |
+| ⚫ Granate | PÉSIMO |
+| ⚪ Gris | SIN ESTADO |
+
+### Filtros
+
+El portal implementa un sistema de filtros **combinables** (no excluyentes):
+
+#### Filtro por territorio
+
+- Selección de **cantón** o **parroquia** desde el panel lateral
+- Filtra las vías rurales visibles en el mapa al área seleccionada
+- Las capas de Cantones/Parroquias deben estar activas para poder filtrar
+- Al desactivar la capa, el filtro territorial se limpia automáticamente
+- Disponible también haciendo **clic directo sobre el polígono** del mapa
+
+#### Filtro por estado de vías
+
+- Filtra las vías rurales por su estado (BUENO, REGULAR, MALO, etc.)
+- Cuando hay un **cantón seleccionado**, las estadísticas de estado se recalculan para ese cantón (usando el desglose `por_estado[]` de `/api/portal/territorio/stats-canton`)
+- Cuando se filtra por **parroquia**, las estadísticas de estado se mantienen a nivel provincial (no hay endpoint de desglose por parroquia)
+- Cantón + Estado pueden estar activos simultáneamente: el mapa filtra a "vías BUENO en el cantón AMBATO"
+
+#### Combinación de filtros
+
+```
+Sin filtros         → todas las vías rurales provinciales
+Cantón activo       → vías del cantón; sidebar muestra stats del cantón
+Estado activo       → vías del estado seleccionado; sidebar muestra km/segmentos del estado
+Cantón + Estado     → intersección; badges apilados; km del estado DENTRO del cantón
+Parroquia activa    → vías de la parroquia; stats de estado siguen siendo provinciales
+```
+
+#### Limpiar filtros
+
+Botón **"Limpiar todos los filtros"** aparece en el sidebar cuando hay algún filtro activo. También se pueden limpiar individualmente con el ✕ de cada badge flotante.
+
+### Interacción con el mapa
+
+- **Clic en una vía rural/urbana** → popup con nombre, estado, tramo, longitud, proceso y jurisdicción
+- **Clic en un reporte** → popup con tipo, estado, descripción, código y fecha
+- **Clic en un polígono de cantón/parroquia** → popup con km de red y segmentos + opción de aplicar filtro territorial
+- **Prioridad de clics**: reportes > vías > parroquias > cantones (siempre se puede llegar a la vía aunque las capas territoriales estén activas)
+- **Clic en cluster de reportes** → hace zoom al grupo
+
+> **Nota UX:** Si las capas de Cantones y Parroquias están activas simultáneamente, el clic sobre un área de parroquia puede ser interceptado por el cantón subyacente. Se recomienda desactivar la capa de Cantones cuando se necesite interacción detallada a nivel de parroquia.
+
+### Panel lateral — estadísticas y totales
+
+El sidebar muestra en tiempo real:
+
+- **km totales** de la red en el contexto activo (provincial / cantón / parroquia)
+- **Desglose por estado** con km, segmentos y barra proporcional — recalculados si hay un cantón filtrado
+- **Porcentaje** respecto a la red en contexto (píldora `%` con etiqueta `"del cantón X"` o `"de la red provincial"`)
+- **Totales por territorio** (Cantones / Parroquias) ordenados por km de red descendente
+- **Badges flotantes** en el mapa para cada filtro activo, con km correspondientes
+
+### Reportes ciudadanos
+
+- Panel de estadísticas: total, esta semana, pendientes, resueltos
+- Top 4 tipos de incidente con barras proporcionales
+- Enlace a la vista completa `/reportes` con filtros por estado y tipo, paginación, y mini-mapa con fly-to
+
+### Endpoints del portal (solo lectura, caché 1 h)
+
+| Método | URI | Descripción |
+|--------|-----|-------------|
+| GET | `/api/portal/vias/rurales` | GeoJSON red vial rural (con estado, cantón, parroquia) |
+| GET | `/api/portal/vias/rurales/estados` | Resumen estadístico por estado + km total provincial |
+| GET | `/api/portal/vias/urbanas` | GeoJSON red vial urbana |
+| GET | `/api/portal/territorio/limite` | GeoJSON límite provincial |
+| GET | `/api/portal/territorio/cantones` | GeoJSON cantones con km de red vial |
+| GET | `/api/portal/territorio/parroquias` | GeoJSON parroquias con km de red vial y cantón |
+| GET | `/api/portal/territorio/stats-canton` | Desglose km + segmentos por cantón y por estado |
+| GET | `/api/portal/reportes` | Listado paginado de reportes (filtrable por estado, tipo, fechas) |
+| GET | `/api/portal/stats` | Estadísticas globales de reportes |
+| POST | `/api/portal/cache-clear` | Fuerza recarga de todas las capas (invalida caché) |
 
 ---
 
@@ -299,6 +407,7 @@ app/
 │   │   ├── CatalogoController.php       ← Fase 1
 │   │   ├── IncidenteController.php      ← Fase 1
 │   │   ├── MediaController.php          ← Fase 1
+│   │   ├── PortalController.php         ← Portal web (GeoJSON + stats)
 │   │   └── ViaController.php            ← Fase 2
 │   ├── Requests/
 │   │   ├── CheckDuplicatesRequest.php
@@ -323,6 +432,22 @@ app/
     └── MatchCombinadoService.php        ← Fase 2
 config/
 └── geodata.php                          ← Fase 1 + Fase 2
+resources/js/                            ← Portal web SPA (Vue 3)
+├── app.js
+├── App.vue
+├── router/index.js
+├── stores/
+│   ├── mapa.js                          ← Estado central del mapa (filtros, capas, stats)
+│   └── reportes.js                      ← Estado de reportes ciudadanos
+├── views/
+│   ├── MapaVial.vue                     ← Vista principal: mapa + sidebar
+│   └── Reportes.vue                     ← Vista de listado de reportes
+└── components/
+    ├── LayerControl.vue                 ← Toggle de capas + leyenda
+    ├── TerritorialPanel.vue             ← Filtro por cantón / parroquia
+    ├── ViasEstadoFiltro.vue             ← Filtro por estado de vías (contextual)
+    ├── StatsPanel.vue                   ← Panel de estadísticas de reportes
+    └── ReporteCard.vue                  ← Tarjeta de reporte individual
 database/
 ├── factories/TipoIncidenteFactory.php
 ├── migrations/
