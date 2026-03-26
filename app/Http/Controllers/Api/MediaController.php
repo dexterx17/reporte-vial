@@ -12,6 +12,7 @@ class MediaController extends Controller
 {
     public function store(StoreMediaRequest $request): JsonResponse
     {
+        $reporteId = (int) $request->input('reporte_id');
         $foto = $request->file('foto');
         $hash = hash_file('sha256', $foto->getRealPath());
 
@@ -19,7 +20,7 @@ class MediaController extends Controller
         $url = Storage::url($path);
 
         $media = ReporteMultimedia::create([
-            'reporte_id' => null,
+            'reporte_id' => $reporteId,
             'tipo_archivo' => 'foto',
             'url' => $url,
             'hash' => $hash,

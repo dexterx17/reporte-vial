@@ -92,7 +92,12 @@
                 <div class="mt-2 h-1.5 bg-white/20 rounded-full overflow-hidden">
                     <div class="h-full bg-white/60 rounded-full" :style="{ width: pctTotal + '%' }"></div>
                 </div>
-                <p class="text-xs opacity-60 mt-1.5 text-right">{{ pctTotal.toFixed(1) }}% de la red provincial</p>
+                <div class="mt-2 flex items-center justify-between">
+                    <span class="text-xs opacity-75">de la red provincial</span>
+                    <span class="bg-white/25 rounded-full px-2 py-0.5 text-xs font-bold tabular-nums">
+                        {{ pctTotal.toFixed(1) }}%
+                    </span>
+                </div>
             </div>
         </Transition>
     </div>
@@ -137,8 +142,8 @@ import { watch } from 'vue';
 watch(tabActivo, async (tab) => {
     if (tab === 'parroquia' && !parroquiasData.value.length) {
         try {
-            const data = await fetch('/api/portal/territorio/parroquias').then(r => r.json());
-            parroquiasData.value = (data.features ?? []).map(f => f.properties);
+            const res = await window.axios.get('/api/portal/territorio/parroquias');
+            parroquiasData.value = (res.data.features ?? []).map(f => f.properties);
         } catch (_) { /* non-critical */ }
     }
 }, { immediate: false });

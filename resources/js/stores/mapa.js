@@ -26,6 +26,39 @@ export const useMapaStore = defineStore('mapa', () => {
     const cargandoStats = ref(false);
 
     // ── Computed ────────────────────────────────────────────────────
+
+    // Estados del cantón activo (o provinciales si no hay cantón seleccionado)
+    const estadosRuralesFiltrados = computed(() => {
+        if (filtroTerritorial.value?.tipo === 'canton') {
+            const canton = statsCanton.value.find(
+                c => c.canton.toUpperCase() === filtroTerritorial.value.nombre.toUpperCase()
+            );
+            return canton?.por_estado ?? [];
+        }
+        return estadosRurales.value;
+    });
+
+    // km totales en el contexto actual (provincial / cantón / parroquia)
+    const totalKmFiltrado = computed(() => {
+        if (filtroTerritorial.value?.tipo === 'canton') {
+            const canton = statsCanton.value.find(
+                c => c.canton.toUpperCase() === filtroTerritorial.value.nombre.toUpperCase()
+            );
+            return canton?.km_total ?? 0;
+        }
+        if (filtroTerritorial.value?.tipo === 'parroquia') {
+            return filtroTerritorial.value.km_vias ?? 0;
+        }
+        return totalKmRed.value;
+    });
+
+    // km del estado activo en el contexto actual (para el badge flotante del mapa)
+    const kmEstadoFiltrado = computed(() => {
+        if (!filtroEstadoRural.value) return 0;
+        const est = estadosRuralesFiltrados.value.find(e => e.estado === filtroEstadoRural.value);
+        return est?.km_total ?? 0;
+    });
+
     const kmFiltrados = computed(() => {
         if (filtroTerritorial.value) return filtroTerritorial.value.km_vias ?? 0;
         if (!filtroEstadoRural.value) return totalKmRed.value;
@@ -44,6 +77,14 @@ export const useMapaStore = defineStore('mapa', () => {
     function toggleCapa(nombre) {
         if (capas.value[nombre]) {
             capas.value[nombre].visible = !capas.value[nombre].visible;
+            // Limpiar filtro territorial si se desactiva la capa que lo soporta
+            if (!capas.value[nombre].visible) {
+                if (nombre === 'cantones' && filtroTerritorial.value?.tipo === 'canton') {
+                    filtroTerritorial.value = null;
+                } else if (nombre === 'parroquias' && filtroTerritorial.value?.tipo === 'parroquia') {
+                    filtroTerritorial.value = null;
+                }
+            }
         }
     }
 
@@ -59,7 +100,6 @@ export const useMapaStore = defineStore('mapa', () => {
 
     function setFiltroEstado(estado) {
         filtroEstadoRural.value = filtroEstadoRural.value === estado ? '' : estado;
-        filtroTerritorial.value = null;   // clear territorial when filtering by estado
     }
 
     function setFiltroTerritorial(info) {
@@ -114,6 +154,7 @@ export const useMapaStore = defineStore('mapa', () => {
         capas, cargando, featureActiva,
         filtroEstadoRural, estadosRurales, totalKmRed, cargandoEstados,
         filtroTerritorial, statsCanton, cargandoStats,
+        estadosRuralesFiltrados, totalKmFiltrado, kmEstadoFiltrado,
         kmFiltrados, viasFiltradas,
         toggleCapa, setCapaLoaded, seleccionarFeature, limpiarSeleccion,
         setFiltroEstado, setFiltroTerritorial, limpiarFiltros,

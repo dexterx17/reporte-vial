@@ -159,7 +159,7 @@ class PortalController extends Controller
         $geomCol   = $cfg['geom_column'];
 
         try {
-            $row = DB::selectOne("
+            $row  = DB::selectOne("
                 SELECT json_build_object(
                     'type', 'FeatureCollection',
                     'features', COALESCE(json_agg(f), '[]'::json)
@@ -180,6 +180,7 @@ class PortalController extends Controller
                     WHERE {$geomCol} IS NOT NULL
                 ) sub
             ");
+            $json = $row->geojson;
 
             if (str_contains($json, '"Feature"')) {
                 Cache::put($cacheKey, $json, 3600);

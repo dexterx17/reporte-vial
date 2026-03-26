@@ -1,13 +1,18 @@
 <template>
     <div>
         <!-- ── Título + km total ─────────────────────────────────── -->
-        <div class="flex items-end justify-between mb-3">
+        <div class="flex items-end justify-between mb-1">
             <h3 class="text-xs font-semibold uppercase tracking-widest text-slate-400">
                 Estado de Vías Rurales
             </h3>
-            <span v-if="mapaStore.totalKmRed" class="text-xs text-slate-400 font-mono">{{ fmt(mapaStore.totalKmRed) }}
+            <span v-if="mapaStore.totalKmFiltrado" class="text-xs text-slate-400 font-mono">{{ fmt(mapaStore.totalKmFiltrado) }}
                 km red</span>
         </div>
+        <!-- Sub-título contextual cuando hay un cantón seleccionado -->
+        <p v-if="mapaStore.filtroTerritorial?.tipo === 'canton'" class="text-xs text-violet-500 font-medium mb-3">
+            en {{ mapaStore.filtroTerritorial.nombre }}
+        </p>
+        <div v-else class="mb-3"></div>
 
         <!-- ── Cargando ──────────────────────────────────────────── -->
         <div v-if="mapaStore.cargandoEstados" class="space-y-2">
@@ -15,7 +20,7 @@
         </div>
 
         <!-- ── Sin datos ──────────────────────────────────────────── -->
-        <div v-else-if="!mapaStore.estadosRurales.length" class="text-xs text-slate-400 italic">
+        <div v-else-if="!mapaStore.estadosRuralesFiltrados.length" class="text-xs text-slate-400 italic">
             Sin datos de estado disponibles.
         </div>
 
@@ -33,12 +38,12 @@
                 </span>
                 <span class="flex items-center gap-2 shrink-0 text-right">
                     <span class="text-xs" :style="{ opacity: mapaStore.filtroEstadoRural === '' ? '0.85' : '0.6' }">{{
-                        fmt(mapaStore.totalKmRed) }} km</span>
+                        fmt(mapaStore.totalKmFiltrado) }} km</span>
                 </span>
             </button>
 
             <!-- Por estado -->
-            <button v-for="est in mapaStore.estadosRurales" :key="est.estado"
+            <button v-for="est in mapaStore.estadosRuralesFiltrados" :key="est.estado"
                 @click="mapaStore.setFiltroEstado(est.estado)" class="estado-btn w-full" :class="mapaStore.filtroEstadoRural === est.estado
                     ? `estado-btn-active text-white`
                     : 'hover:bg-slate-50'" :style="mapaStore.filtroEstadoRural === est.estado
@@ -74,31 +79,49 @@
                 </p>
                 <div class="flex items-end justify-between">
                     <div>
-                        <p class="text-2xl font-bold leading-none">{{ fmt(mapaStore.kmFiltrados) }}</p>
+                        <p class="text-2xl font-bold leading-none">{{ fmt(mapaStore.kmEstadoFiltrado) }}</p>
                         <p class="text-xs opacity-80 mt-0.5">km de red vial</p>
                     </div>
                     <div class="text-right">
-                        <p class="text-lg font-semibold leading-none">{{ mapaStore.viasFiltradas.toLocaleString('es-EC')
-                        }}</p>
+                        <p class="text-lg font-semibold leading-none">{{ viasEstadoFiltrado.toLocaleString('es-EC') }}</p>
                         <p class="text-xs opacity-80 mt-0.5">segmentos</p>
                     </div>
                 </div>
                 <div class="mt-2 h-1.5 bg-white/20 rounded-full overflow-hidden">
-                    <div class="h-full bg-white/60 rounded-full" :style="{ width: pct(mapaStore.kmFiltrados) + '%' }">
-                    </div>
+                    <div class="h-full bg-white/60 rounded-full"
+                        :style="{ width: pct(mapaStore.kmEstadoFiltrado) + '%' }"></div>
                 </div>
-                <p class="text-xs opacity-60 mt-1.5 text-right">
-                    {{ pct(mapaStore.kmFiltrados).toFixed(1) }}% de la red provincial
-                </p>
+                <div class="mt-2 flex items-center justify-between">
+                    <span class="text-xs opacity-75">{{ pctContexto }}</span>
+                    <span class="bg-white/25 rounded-full px-2 py-0.5 text-xs font-bold tabular-nums">
+                        {{ pct(mapaStore.kmEstadoFiltrado).toFixed(1) }}%
+                    </span>
+                </div>
             </div>
         </Transition>
     </div>
 </template>
 
 <script setup>
+import { computed } from 'vue';
 import { useMapaStore } from '@/stores/mapa.js';
 
 const mapaStore = useMapaStore();
+
+// Segmentos del estado activo dentro del contexto territorial actual
+const viasEstadoFiltrado = computed(() => {
+    if (!mapaStore.filtroEstadoRural) return 0;
+    return mapaStore.estadosRuralesFiltrados.find(
+        e => e.estado === mapaStore.filtroEstadoRural
+    )?.total_vias ?? 0;
+});
+
+// Etiqueta contextual para el denominador del porcentaje
+const pctContexto = computed(() =>
+    mapaStore.filtroTerritorial?.tipo === 'canton'
+        ? `del cantón ${mapaStore.filtroTerritorial.nombre}`
+        : 'de la red provincial'
+);
 
 // ── Colores de estado ─────────────────────────────────────────────
 const COLORES = {
@@ -124,8 +147,8 @@ function fmt(km) {
 }
 
 function pct(km) {
-    if (!mapaStore.totalKmRed || !km) return 0;
-    return Math.min(100, (km / mapaStore.totalKmRed) * 100);
+    if (!mapaStore.totalKmFiltrado || !km) return 0;
+    return Math.min(100, (km / mapaStore.totalKmFiltrado) * 100);
 }
 </script>
 
