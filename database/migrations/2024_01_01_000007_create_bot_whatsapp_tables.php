@@ -39,6 +39,10 @@ return new class extends Migration
             DB::statement('ALTER TABLE bot_sesiones_whatsapp ADD COLUMN IF NOT EXISTS duplicados_json JSONB NULL');
             DB::statement('ALTER TABLE bot_sesiones_whatsapp ADD COLUMN IF NOT EXISTS ultimo_error_registro TEXT NULL');
             DB::statement('ALTER TABLE bot_sesiones_whatsapp ADD COLUMN IF NOT EXISTS intentos_registro INTEGER NOT NULL DEFAULT 0');
+            DB::statement('ALTER TABLE bot_sesiones_whatsapp ADD COLUMN IF NOT EXISTS thumbnail_base64 TEXT NULL');
+            DB::statement('ALTER TABLE bot_sesiones_whatsapp ADD COLUMN IF NOT EXISTS thumbnail_data_uri TEXT NULL');
+            DB::statement('ALTER TABLE bot_sesiones_whatsapp ADD COLUMN IF NOT EXISTS direct_path TEXT NULL');
+            DB::statement('ALTER TABLE bot_sesiones_whatsapp ADD COLUMN IF NOT EXISTS media_key_json JSONB NULL');
             DB::statement('CREATE INDEX idx_bot_sesiones_estado ON bot_sesiones_whatsapp (estado)');
             DB::statement('CREATE INDEX idx_bot_mensajes_telefono ON bot_mensajes_procesados (telefono)');
         } else {
@@ -48,6 +52,10 @@ return new class extends Migration
                 $table->json('duplicados_json')->nullable();
                 $table->text('ultimo_error_registro')->nullable();
                 $table->integer('intentos_registro')->default(0);
+                $table->text('thumbnail_base64')->nullable();
+                $table->text('thumbnail_data_uri')->nullable();
+                $table->text('direct_path')->nullable();
+                $table->json('media_key_json')->nullable();
                 $table->index('estado', 'idx_bot_sesiones_estado');
             });
             Schema::table('bot_mensajes_procesados', function (Blueprint $table) {

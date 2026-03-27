@@ -60,44 +60,6 @@
             </div>
         </div>
 
-        <!-- ── Leyenda de jurisdicción ────────────────── -->
-        <div class="border-t border-slate-100 pt-4">
-            <h3 class="text-xs font-semibold uppercase tracking-widest text-slate-400 mb-2">Jurisdicción</h3>
-            <div class="flex flex-col gap-1.5 text-xs text-slate-600">
-                <div class="flex items-center gap-2">
-                    <span class="w-6 h-1 rounded-full" style="background:#22C55E"></span>
-                    HGPT — Red Provincial
-                </div>
-                <div class="flex items-center gap-2">
-                    <span class="w-6 h-1 rounded-full" style="background:#3B82F6"></span>
-                    Municipio de Ambato
-                </div>
-                <div class="flex items-center gap-2">
-                    <span class="w-5 h-4 rounded border-2" style="background:#7C3AED20;border-color:#7C3AED"></span>
-                    Cantones
-                </div>
-                <div class="flex items-center gap-2">
-                    <span class="w-5 h-4 rounded border-2" style="background:#DB277720;border-color:#DB2777"></span>
-                    Parroquias
-                </div>
-                <div class="flex items-center gap-2 mt-1.5 border-t border-slate-100 pt-1.5">
-                    <span class="w-3 h-3 rounded-full"
-                        style="background:#EF4444; border:1.5px solid white; box-shadow:0 0 0 1px #EF4444"></span>
-                    Pendiente
-                </div>
-                <div class="flex items-center gap-2">
-                    <span class="w-3 h-3 rounded-full"
-                        style="background:#F59E0B; border:1.5px solid white; box-shadow:0 0 0 1px #F59E0B"></span>
-                    En proceso
-                </div>
-                <div class="flex items-center gap-2">
-                    <span class="w-3 h-3 rounded-full"
-                        style="background:#10B981; border:1.5px solid white; box-shadow:0 0 0 1px #10B981"></span>
-                    Resuelto
-                </div>
-            </div>
-        </div>
-
     </div>
 </template>
 

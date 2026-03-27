@@ -16,29 +16,33 @@ class StoreMediaRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'reporte_id' => ['required', 'integer', 'exists:reportes,id'],
+            'reporte_id'   => ['required', 'integer', 'exists:reportes,id'],
             'tipo_archivo' => ['nullable', 'string', 'max:50'],
 
-            // uno u otro
-            'foto' => ['nullable', 'file', 'image', 'max:5120'],
-            'url' => ['nullable', 'url'],
+            // uno de estos tres
+            'foto'         => ['nullable', 'file', 'image', 'max:5120'],
+            'url'          => ['nullable', 'url'],
+            'base64'       => ['nullable', 'string'],
 
-            'mime_type' => ['nullable', 'string', 'max:100'],
+            'mime_type'    => ['nullable', 'string', 'max:100'],
         ];
     }
 
     public function withValidator($validator): void
     {
         $validator->after(function ($validator) {
-            $tieneFoto = $this->hasFile('foto');
-            $tieneUrl = filled($this->input('url'));
+            $tieneFoto   = $this->hasFile('foto');
+            $tieneUrl    = filled($this->input('url'));
+            $tieneBase64 = filled($this->input('base64'));
 
-            if (! $tieneFoto && ! $tieneUrl) {
-                $validator->errors()->add('foto', 'Debe enviar una foto o una URL de imagen.');
+            $total = ($tieneFoto ? 1 : 0) + ($tieneUrl ? 1 : 0) + ($tieneBase64 ? 1 : 0);
+
+            if ($total === 0) {
+                $validator->errors()->add('foto', 'Debe enviar una foto, una URL o un base64 de imagen.');
             }
 
-            if ($tieneFoto && $tieneUrl) {
-                $validator->errors()->add('foto', 'Envíe solo una foto o una URL, no ambos.');
+            if ($total > 1) {
+                $validator->errors()->add('foto', 'Envíe solo una foto, una URL o un base64, no múltiples fuentes.');
             }
         });
     }
@@ -48,8 +52,8 @@ class StoreMediaRequest extends FormRequest
         throw new HttpResponseException(response()->json([
             'success' => false,
             'message' => 'Error de validación',
-            'data' => null,
-            'errors' => $validator->errors(),
+            'data'    => null,
+            'errors'  => $validator->errors(),
         ], 422));
     }
 }

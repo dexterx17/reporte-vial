@@ -56,6 +56,49 @@
                     </div>
                 </Transition>
 
+                <!-- ── Leyenda dinámica ── -->
+                <Transition name="fade">
+                    <div v-if="mapaStore.capas.rurales?.visible || mapaStore.capas.urbanas?.visible || mapaStore.capas.cantones?.visible || mapaStore.capas.parroquias?.visible || mapaStore.capas.reportes?.visible"
+                        class="border-t border-slate-100 pt-4">
+                        <h3 class="text-xs font-semibold uppercase tracking-widest text-slate-400 mb-2">Jurisdicción</h3>
+                        <div class="flex flex-col gap-1.5 text-xs text-slate-600">
+                            <div v-if="mapaStore.capas.rurales?.visible" class="flex items-center gap-2">
+                                <span class="w-6 h-1 rounded-full" style="background:#22C55E"></span>
+                                HGPT — Red Provincial
+                            </div>
+                            <div v-if="mapaStore.capas.urbanas?.visible" class="flex items-center gap-2">
+                                <span class="w-6 h-1 rounded-full" style="background:#3B82F6"></span>
+                                Municipio de Ambato
+                            </div>
+                            <div v-if="mapaStore.capas.cantones?.visible" class="flex items-center gap-2">
+                                <span class="w-5 h-4 rounded border-2" style="background:#7C3AED20;border-color:#7C3AED"></span>
+                                Cantones
+                            </div>
+                            <div v-if="mapaStore.capas.parroquias?.visible" class="flex items-center gap-2">
+                                <span class="w-5 h-4 rounded border-2" style="background:#DB277720;border-color:#DB2777"></span>
+                                Parroquias
+                            </div>
+                            <template v-if="mapaStore.capas.reportes?.visible">
+                                <div class="flex items-center gap-2 mt-1.5 border-t border-slate-100 pt-1.5">
+                                    <span class="w-3 h-3 rounded-full"
+                                        style="background:#EF4444; border:1.5px solid white; box-shadow:0 0 0 1px #EF4444"></span>
+                                    Pendiente
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <span class="w-3 h-3 rounded-full"
+                                        style="background:#F59E0B; border:1.5px solid white; box-shadow:0 0 0 1px #F59E0B"></span>
+                                    En proceso
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <span class="w-3 h-3 rounded-full"
+                                        style="background:#10B981; border:1.5px solid white; box-shadow:0 0 0 1px #10B981"></span>
+                                    Resuelto
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </Transition>
+
                 <!-- Estadísticas -->
                 <div class="border-t border-slate-100 pt-4">
                     <h3 class="text-xs font-semibold uppercase tracking-widest text-slate-400 mb-3">Estadísticas</h3>
@@ -515,24 +558,62 @@ function buildViaPopupHtml(props) {
 }
 
 function buildReportePopupHtml(props) {
-    const estadoColors = { pendiente: '#F97316', en_proceso: '#EAB308', resuelto: '#10B981' };
-    const color = estadoColors[props.estado] ?? '#6B7280';
-    const desc = props.descripcion?.length > 90 ? props.descripcion.slice(0, 90) + '…' : props.descripcion;
+    const estadoMeta = {
+        pendiente:  { label: 'Pendiente',  color: '#F97316' },
+        en_proceso: { label: 'En proceso', color: '#EAB308' },
+        resuelto:   { label: 'Resuelto',   color: '#10B981' },
+    };
+    const em = estadoMeta[props.estado] ?? { label: props.estado ?? '—', color: '#6B7280' };
+    const desc = props.descripcion?.length > 100
+        ? props.descripcion.slice(0, 100) + '…'
+        : (props.descripcion || null);
     const fecha = props.fecha_reporte
-        ? new Date(props.fecha_reporte).toLocaleString('es-EC', { dateStyle: 'short', timeStyle: 'short' })
+        ? new Date(props.fecha_reporte).toLocaleString('es-EC', { dateStyle: 'medium', timeStyle: 'short' })
+        : null;
+
+    const imgHtml = props.foto_url
+        ? `<img src="${props.foto_url}" alt="Foto del reporte"
+             style="width:100%;height:140px;object-fit:cover;border-radius:6px 6px 0 0;display:block"
+             loading="lazy" onerror="this.style.display='none'" />`
         : '';
 
+    const row = (icon, label, value) =>
+        `<tr>
+           <td style="padding:3px 10px 3px 0;color:#94a3b8;white-space:nowrap;vertical-align:top">
+             <span style="margin-right:4px">${icon}</span>${label}
+           </td>
+           <td style="padding:3px 0;color:#334155;font-weight:500">${value}</td>
+         </tr>`;
+
     return `
-    <div style="font-family:inherit">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
-        <strong style="font-size:13px;color:#1e293b">${props.tipo ?? 'Incidente'}</strong>
-        <span style="font-size:11px;padding:2px 8px;border-radius:20px;font-weight:600;color:${color};background:${color}20">${props.estado ?? ''}</span>
-      </div>
-      ${desc ? `<p style="margin:0 0 6px;font-size:12px;color:#475569">${desc}</p>` : ''}
-      ${props.via_nombre ? `<p style="margin:0 0 4px;font-size:12px;color:#64748b">🛣 ${props.via_nombre}</p>` : ''}
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-top:8px">
-        <span style="font-size:11px;font-family:monospace;color:#94a3b8">${props.codigo ?? ''}</span>
-        <span style="font-size:11px;color:#94a3b8">${fecha}</span>
+    <div style="font-family:inherit;min-width:240px;overflow:hidden">
+      ${imgHtml}
+      <div style="padding:${imgHtml ? '10px 12px 12px' : '12px'}">
+
+        <!-- Header: tipo + estado -->
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:10px">
+          <strong style="font-size:13px;color:#0f172a;line-height:1.3">${props.tipo ?? 'Incidente'}</strong>
+          <span style="flex-shrink:0;font-size:11px;padding:2px 9px;border-radius:20px;font-weight:600;
+                       color:${em.color};background:${em.color}1a;border:1px solid ${em.color}40">
+            ${em.label}
+          </span>
+        </div>
+
+        <!-- Descripción -->
+        ${desc ? `<p style="margin:0 0 10px;font-size:12px;color:#475569;line-height:1.5;border-left:3px solid #e2e8f0;padding-left:8px">${desc}</p>` : ''}
+
+        <!-- Tabla de campos -->
+        <table style="border-collapse:collapse;font-size:11.5px;width:100%">
+          ${row('📋', 'Código', `<span style="font-family:monospace;color:#64748b">${props.codigo ?? '—'}</span>`)}
+          ${fecha ? row('📅', 'Fecha', fecha) : ''}
+          ${props.via_nombre ? row('🛣️', 'Vía', props.via_nombre) : ''}
+          ${props.jurisdiccion ? row('🏛️', 'Jurisdicción',
+            `<span style="display:inline-block;padding:1px 7px;border-radius:10px;font-size:11px;font-weight:600;
+              color:${props.jurisdiccion === 'HGPT' ? '#92400e' : '#1e40af'};
+              background:${props.jurisdiccion === 'HGPT' ? '#fef3c7' : '#dbeafe'}">
+              ${props.jurisdiccion}
+            </span>`) : ''}
+        </table>
       </div>
     </div>`;
 }

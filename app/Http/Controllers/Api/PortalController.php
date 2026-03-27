@@ -202,7 +202,8 @@ class PortalController extends Controller
 
     /**
      * GET /api/portal/reportes
-     * Listado paginado de reportes. Filtros: estado, tipo_reporte_id, desde, hasta.
+     * Listado paginado de reportes.
+     * Filtros: estado, tipo_reporte_id, desde, hasta, jurisdiccion, canton, parroquia.
      */
     public function reportes(Request $request): JsonResponse
     {
@@ -211,6 +212,9 @@ class PortalController extends Controller
             'tipo_reporte_id' => 'nullable|integer|exists:tipos_incidente,id',
             'desde'           => 'nullable|date',
             'hasta'           => 'nullable|date|after_or_equal:desde',
+            'jurisdiccion'    => 'nullable|string|in:HGPT,municipio',
+            'canton'          => 'nullable|string|max:100',
+            'parroquia'       => 'nullable|string|max:100',
             'per_page'        => 'nullable|integer|min:5|max:50',
         ]);
 
@@ -239,6 +243,30 @@ class PortalController extends Controller
         }
         if ($request->filled('hasta')) {
             $query->whereDate('fecha_reporte', '<=', $request->hasta);
+        }
+        if ($request->filled('jurisdiccion')) {
+            $ruralLayer = config('geodata.layer_name', 'vias_rurales');
+            if ($request->jurisdiccion === 'HGPT') {
+                $query->whereHas('reporteGeografico', fn($q) => $q->where('layer_name', $ruralLayer));
+            } else {
+                $query->whereHas('reporteGeografico', fn($q) => $q->where('layer_name', '!=', $ruralLayer));
+            }
+        }
+        if ($request->filled('canton') && DB::getDriverName() === 'pgsql') {
+            $canton = $request->canton;
+            $query->whereNotNull('geom')
+                ->whereRaw(
+                    'public.ST_Within(geom, public.ST_Transform((SELECT public.ST_Union(geom) FROM "geo.tungurahua"."cantones" WHERE UPPER(TRIM(canton)) = UPPER(TRIM(?))), 4326))',
+                    [$canton]
+                );
+        }
+        if ($request->filled('parroquia') && DB::getDriverName() === 'pgsql') {
+            $parroquia = $request->parroquia;
+            $query->whereNotNull('geom')
+                ->whereRaw(
+                    'public.ST_Within(geom, public.ST_Transform((SELECT public.ST_Union(geom) FROM "geo.tungurahua"."parroquias" WHERE UPPER(TRIM(parroquia)) = UPPER(TRIM(?))), 4326))',
+                    [$parroquia]
+                );
         }
 
         $paginated = $query->paginate($request->integer('per_page', 20));
@@ -344,6 +372,8 @@ class PortalController extends Controller
             'portal.estados.rurales',
             'portal.stats',
             'portal.stats.canton',
+            'portal.dashboard.red_vial',
+            'portal.dashboard.reportes',
         ];
         foreach ($keys as $key) {
             Cache::forget($key);
@@ -566,6 +596,248 @@ class PortalController extends Controller
     }
 
     // ------------------------------------------------------------------
+    // Catálogos del portal
+    // ------------------------------------------------------------------
+
+    /**
+     * GET /api/portal/catalogos/territorios
+     * Listado de cantones y parroquias para los selectores del filtro.
+     */
+    public function catalogoTerritorios(): JsonResponse
+    {
+        $data = Cache::remember('portal.catalogos.territorios.v1', 86400, function () {
+            try {
+                $cantones = DB::select(
+                    'SELECT DISTINCT TRIM(canton) AS canton
+                     FROM "geo.tungurahua"."cantones"
+                     WHERE canton IS NOT NULL
+                     ORDER BY canton'
+                );
+                $parroquias = DB::select(
+                    'SELECT DISTINCT TRIM(parroquia) AS parroquia, TRIM(canton) AS canton
+                     FROM "geo.tungurahua"."parroquias"
+                     WHERE parroquia IS NOT NULL
+                     ORDER BY canton, parroquia'
+                );
+                return [
+                    'cantones'   => array_map(fn($r) => $r->canton, $cantones),
+                    'parroquias' => array_map(fn($r) => [
+                        'parroquia' => $r->parroquia,
+                        'canton'    => $r->canton,
+                    ], $parroquias),
+                ];
+            } catch (\Exception $e) {
+                Log::error('PortalController: error catálogos territorios', ['error' => $e->getMessage()]);
+                return ['cantones' => [], 'parroquias' => []];
+            }
+        });
+
+        return response()->json(['success' => true, 'data' => $data]);
+    }
+
+    // ------------------------------------------------------------------
+    // Dashboard ejecutivo
+    // ------------------------------------------------------------------
+
+    /**
+     * GET /api/portal/dashboard
+     * Datos consolidados para la vista "Resumen".
+     * Red vial — cacheada 1 hora. Reportes — cacheados 5 minutos.
+     */
+    public function dashboard(): JsonResponse
+    {
+        $redVial  = Cache::remember('portal.dashboard.red_vial', 3600,  fn() => $this->buildRedVialDashboard());
+        $reportes = Cache::remember('portal.dashboard.reportes',  300, fn() => $this->buildReportesDashboard());
+
+        return response()->json([
+            'success'  => true,
+            'data'     => compact('redVial', 'reportes'),
+        ]);
+    }
+
+    private function buildRedVialDashboard(): array
+    {
+        $schema    = config('geodata.schema', 'public');
+        $table     = config('geodata.table', 'vias_tungurahua');
+        $geomCol   = config('geodata.geom_column', 'geom');
+        $estadoCol = config('geodata.estado_column', 'estado_sup');
+        $qualified = "\"{$schema}\".\"{$table}\"";
+
+        try {
+            // ── General (por estado) ─────────────────────────
+            $generalRows = DB::select("
+                SELECT
+                    UPPER(TRIM(COALESCE({$estadoCol}, 'SIN ESTADO'))) AS estado,
+                    COUNT(*) AS total_vias,
+                    ROUND(CAST(SUM(COALESCE(longitud, 0)) / 1000.0 AS numeric), 1) AS km_total
+                FROM {$qualified}
+                WHERE {$geomCol} IS NOT NULL
+                GROUP BY UPPER(TRIM(COALESCE({$estadoCol}, 'SIN ESTADO')))
+                ORDER BY km_total DESC
+            ");
+
+            $totalKm      = array_sum(array_map(fn($r) => (float) $r->km_total, $generalRows));
+            $totalSegmentos = array_sum(array_map(fn($r) => (int) $r->total_vias, $generalRows));
+
+            $general = [
+                'total_km'       => round($totalKm, 1),
+                'total_segmentos' => $totalSegmentos,
+                'estados'        => array_map(fn($r) => [
+                    'estado'     => $r->estado,
+                    'km_total'   => (float) $r->km_total,
+                    'total_vias' => (int) $r->total_vias,
+                ], $generalRows),
+            ];
+
+            // ── Por cantón ───────────────────────────────────
+            $cantonRows = DB::select("
+                SELECT
+                    COALESCE(canton, 'Sin cantón') AS canton,
+                    UPPER(TRIM(COALESCE({$estadoCol}, 'SIN ESTADO'))) AS estado,
+                    COUNT(*) AS total_vias,
+                    ROUND(CAST(SUM(COALESCE(longitud, 0)) / 1000.0 AS numeric), 1) AS km_total
+                FROM {$qualified}
+                WHERE {$geomCol} IS NOT NULL
+                GROUP BY canton, UPPER(TRIM(COALESCE({$estadoCol}, 'SIN ESTADO')))
+                ORDER BY canton, km_total DESC
+            ");
+
+            $cantonesMap = [];
+            foreach ($cantonRows as $r) {
+                $c = $r->canton;
+                if (!isset($cantonesMap[$c])) {
+                    $cantonesMap[$c] = ['canton' => $c, 'km_total' => 0.0, 'total_vias' => 0, 'por_estado' => []];
+                }
+                $cantonesMap[$c]['km_total']   += (float) $r->km_total;
+                $cantonesMap[$c]['total_vias'] += (int) $r->total_vias;
+                $cantonesMap[$c]['por_estado'][] = [
+                    'estado'     => $r->estado,
+                    'km_total'   => (float) $r->km_total,
+                    'total_vias' => (int) $r->total_vias,
+                ];
+            }
+            $cantonesList = array_values($cantonesMap);
+            usort($cantonesList, fn($a, $b) => $b['km_total'] <=> $a['km_total']);
+            foreach ($cantonesList as &$c) {
+                $c['km_total'] = round($c['km_total'], 1);
+            }
+            unset($c);
+
+            // ── Por parroquia ────────────────────────────────
+            $parroquiaRows = DB::select("
+                SELECT
+                    COALESCE(parroquia, 'Sin parroquia') AS parroquia,
+                    COALESCE(canton, 'Sin cantón') AS canton,
+                    UPPER(TRIM(COALESCE({$estadoCol}, 'SIN ESTADO'))) AS estado,
+                    COUNT(*) AS total_vias,
+                    ROUND(CAST(SUM(COALESCE(longitud, 0)) / 1000.0 AS numeric), 1) AS km_total
+                FROM {$qualified}
+                WHERE {$geomCol} IS NOT NULL
+                GROUP BY parroquia, canton, UPPER(TRIM(COALESCE({$estadoCol}, 'SIN ESTADO')))
+                ORDER BY canton, parroquia, km_total DESC
+            ");
+
+            $parroqMap = [];
+            foreach ($parroquiaRows as $r) {
+                $key = $r->canton . '||' . $r->parroquia;
+                if (!isset($parroqMap[$key])) {
+                    $parroqMap[$key] = [
+                        'parroquia'  => $r->parroquia,
+                        'canton'     => $r->canton,
+                        'km_total'   => 0.0,
+                        'total_vias' => 0,
+                        'por_estado' => [],
+                    ];
+                }
+                $parroqMap[$key]['km_total']   += (float) $r->km_total;
+                $parroqMap[$key]['total_vias'] += (int) $r->total_vias;
+                $parroqMap[$key]['por_estado'][] = [
+                    'estado'     => $r->estado,
+                    'km_total'   => (float) $r->km_total,
+                    'total_vias' => (int) $r->total_vias,
+                ];
+            }
+            $parroquiasList = array_values($parroqMap);
+            foreach ($parroquiasList as &$p) {
+                $p['km_total'] = round($p['km_total'], 1);
+            }
+            unset($p);
+
+            return compact('general', 'cantonesList', 'parroquiasList');
+        } catch (\Exception $e) {
+            Log::error('dashboard: error red vial', ['error' => $e->getMessage()]);
+            return [
+                'general'       => ['total_km' => 0, 'total_segmentos' => 0, 'estados' => []],
+                'cantonesList'  => [],
+                'parroquiasList' => [],
+            ];
+        }
+    }
+
+    private function buildReportesDashboard(): array
+    {
+        try {
+            // Totales globales
+            $porEstado = Reporte::groupBy('estado')
+                ->selectRaw('estado, count(*) as total')
+                ->pluck('total', 'estado');
+
+            $porTipo = Reporte::join('tipos_incidente', 'reportes.tipo_reporte_id', '=', 'tipos_incidente.id')
+                ->groupBy('tipos_incidente.id', 'tipos_incidente.nombre', 'tipos_incidente.sigla')
+                ->selectRaw('tipos_incidente.nombre, tipos_incidente.sigla, count(*) as total')
+                ->orderByRaw('count(*) desc')
+                ->limit(6)
+                ->get()
+                ->map(fn($r) => ['nombre' => $r->nombre, 'sigla' => $r->sigla, 'total' => (int) $r->total]);
+
+            $global = [
+                'total'        => (int) Reporte::count(),
+                'esta_semana'  => (int) Reporte::where('fecha_reporte', '>=', now()->subDays(7))->count(),
+                'por_estado'   => [
+                    'pendiente'  => (int) ($porEstado['pendiente']  ?? 0),
+                    'en_proceso' => (int) ($porEstado['en_proceso'] ?? 0),
+                    'resuelto'   => (int) ($porEstado['resuelto']   ?? 0),
+                ],
+                'por_tipo'     => $porTipo->values()->all(),
+            ];
+
+            // Por cantón — join espacial con la capa de cantones
+            $porCanton = [];
+            if (DB::getDriverName() === 'pgsql') {
+                $cantonRows = DB::select("
+                    SELECT
+                        COALESCE(TRIM(c.canton), 'Sin cantón') AS canton,
+                        COUNT(r.id)                             AS total,
+                        COUNT(r.id) FILTER (WHERE r.estado = 'pendiente')  AS pendiente,
+                        COUNT(r.id) FILTER (WHERE r.estado = 'en_proceso') AS en_proceso,
+                        COUNT(r.id) FILTER (WHERE r.estado = 'resuelto')   AS resuelto
+                    FROM \"geo.tungurahua\".\"cantones\" c
+                    LEFT JOIN reportes r
+                        ON r.geom IS NOT NULL
+                        AND public.ST_Within(r.geom, public.ST_Transform(c.geom, 4326))
+                    GROUP BY COALESCE(TRIM(c.canton), 'Sin cantón')
+                    ORDER BY total DESC
+                ");
+                $porCanton = array_map(fn($r) => [
+                    'canton'     => $r->canton,
+                    'total'      => (int) $r->total,
+                    'pendiente'  => (int) $r->pendiente,
+                    'en_proceso' => (int) $r->en_proceso,
+                    'resuelto'   => (int) $r->resuelto,
+                ], $cantonRows);
+            }
+
+            return compact('global', 'porCanton');
+        } catch (\Exception $e) {
+            Log::error('dashboard: error reportes', ['error' => $e->getMessage()]);
+            return [
+                'global'    => ['total' => 0, 'esta_semana' => 0, 'por_estado' => ['pendiente' => 0, 'en_proceso' => 0, 'resuelto' => 0], 'por_tipo' => []],
+                'porCanton' => [],
+            ];
+        }
+    }
+
+    // ------------------------------------------------------------------
     // Helpers
     // ------------------------------------------------------------------
 
@@ -587,7 +859,11 @@ class PortalController extends Controller
             'canal'         => $r->canal,
             'via_nombre'    => $geo?->feature_name,
             'jurisdiccion'  => $jurisdiccion,
-            'foto_url'      => $primeraFoto ? asset('storage/' . $primeraFoto->url) : null,
+            'foto_url'      => $primeraFoto
+                ? (str_starts_with($primeraFoto->url, '/')
+                    ? asset(ltrim($primeraFoto->url, '/'))
+                    : asset('storage/' . $primeraFoto->url))
+                : null,
         ];
     }
 }

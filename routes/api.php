@@ -24,7 +24,10 @@ Route::prefix('portal')->middleware('throttle:120,1')->group(function () {
     Route::get('/reportes',              [PortalController::class, 'reportes']);
     Route::get('/reportes/{codigo}',     [PortalController::class, 'reporte']);
     Route::get('/stats',                 [PortalController::class, 'stats']);
+    Route::get('/catalogos/territorios', [PortalController::class, 'catalogoTerritorios']);
     Route::post('/cache-clear',          [PortalController::class, 'clearPortalCache']);
+    // Dashboard ejecutivo
+    Route::get('/dashboard',             [PortalController::class, 'dashboard']);
 });
 
 Route::prefix('incidentes')->group(function () {

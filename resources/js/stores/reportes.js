@@ -5,6 +5,8 @@ export const useReportesStore = defineStore('reportes', () => {
     const items = ref([]);
     const stats = ref(null);
     const tiposIncidente = ref([]);
+    const cantones = ref([]);
+    const parroquias = ref([]);
 
     const cargando = ref(false);
     const cargandoStats = ref(false);
@@ -17,6 +19,9 @@ export const useReportesStore = defineStore('reportes', () => {
         tipo_reporte_id: '',
         desde: '',
         hasta: '',
+        jurisdiccion: '',
+        canton: '',
+        parroquia: '',
     });
 
     const reporteSeleccionado = ref(null);
@@ -70,6 +75,15 @@ export const useReportesStore = defineStore('reportes', () => {
         } catch (_) { /* silent */ }
     }
 
+    async function cargarTerritorios() {
+        if (cantones.value.length) return;
+        try {
+            const res = await window.axios.get('/api/portal/catalogos/territorios');
+            cantones.value = res.data.data?.cantones ?? [];
+            parroquias.value = res.data.data?.parroquias ?? [];
+        } catch (_) { /* silent */ }
+    }
+
     async function verReporte(codigo) {
         try {
             const res = await window.axios.get(`/api/portal/reportes/${codigo}`);
@@ -84,14 +98,14 @@ export const useReportesStore = defineStore('reportes', () => {
     }
 
     function limpiarFiltros() {
-        filtros.value = { estado: '', tipo_reporte_id: '', desde: '', hasta: '' };
+        filtros.value = { estado: '', tipo_reporte_id: '', desde: '', hasta: '', jurisdiccion: '', canton: '', parroquia: '' };
         cargarReportes(1);
     }
 
     return {
-        items, stats, tiposIncidente, cargando, cargandoStats, error,
+        items, stats, tiposIncidente, cantones, parroquias, cargando, cargandoStats, error,
         meta, filtros, reporteSeleccionado, geojsonReportes,
-        cargarReportes, cargarStats, cargarTipos, verReporte,
+        cargarReportes, cargarStats, cargarTipos, cargarTerritorios, verReporte,
         aplicarFiltros, limpiarFiltros,
     };
 });
