@@ -43,12 +43,11 @@
                 <Transition name="fade">
                     <div v-if="mapaStore.filtroTerritorial || mapaStore.filtroEstadoRural"
                         class="border-t border-slate-100 pt-3">
-                        <button @click="mapaStore.limpiarFiltros()"
-                            class="w-full flex items-center justify-center gap-2 text-xs font-medium
+                        <button @click="mapaStore.limpiarFiltros()" class="w-full flex items-center justify-center gap-2 text-xs font-medium
                                    text-slate-400 hover:text-red-500 hover:bg-red-50
                                    transition-colors py-2 rounded-lg">
-                            <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24"
-                                stroke="currentColor" stroke-width="2.5">
+                            <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"
+                                stroke-width="2.5">
                                 <path d="M6 18L18 6M6 6l12 12" stroke-linecap="round" />
                             </svg>
                             Limpiar todos los filtros
@@ -58,9 +57,10 @@
 
                 <!-- ── Leyenda dinámica ── -->
                 <Transition name="fade">
-                    <div v-if="mapaStore.capas.rurales?.visible || mapaStore.capas.urbanas?.visible || mapaStore.capas.cantones?.visible || mapaStore.capas.parroquias?.visible || mapaStore.capas.reportes?.visible"
+                    <div v-if="mapaStore.capas.rurales?.visible || mapaStore.capas.urbanas?.visible || mapaStore.capas.intervenciones?.visible || mapaStore.capas.cantones?.visible || mapaStore.capas.parroquias?.visible || mapaStore.capas.reportes?.visible"
                         class="border-t border-slate-100 pt-4">
-                        <h3 class="text-xs font-semibold uppercase tracking-widest text-slate-400 mb-2">Jurisdicción</h3>
+                        <h3 class="text-xs font-semibold uppercase tracking-widest text-slate-400 mb-2">Jurisdicción
+                        </h3>
                         <div class="flex flex-col gap-1.5 text-xs text-slate-600">
                             <div v-if="mapaStore.capas.rurales?.visible" class="flex items-center gap-2">
                                 <span class="w-6 h-1 rounded-full" style="background:#22C55E"></span>
@@ -70,12 +70,19 @@
                                 <span class="w-6 h-1 rounded-full" style="background:#3B82F6"></span>
                                 Municipio de Ambato
                             </div>
+                            <div v-if="mapaStore.capas.intervenciones?.visible" class="flex items-center gap-2">
+                                <span class="w-6 h-2 rounded-sm"
+                                    style="background:repeating-linear-gradient(90deg,#FDE047 0,#FDE047 6px,#78350F 6px,#78350F 9px)"></span>
+                                Intervención 2026 🚧
+                            </div>
                             <div v-if="mapaStore.capas.cantones?.visible" class="flex items-center gap-2">
-                                <span class="w-5 h-4 rounded border-2" style="background:#7C3AED20;border-color:#7C3AED"></span>
+                                <span class="w-5 h-4 rounded border-2"
+                                    style="background:#7C3AED20;border-color:#7C3AED"></span>
                                 Cantones
                             </div>
                             <div v-if="mapaStore.capas.parroquias?.visible" class="flex items-center gap-2">
-                                <span class="w-5 h-4 rounded border-2" style="background:#DB277720;border-color:#DB2777"></span>
+                                <span class="w-5 h-4 rounded border-2"
+                                    style="background:#DB277720;border-color:#DB2777"></span>
                                 Parroquias
                             </div>
                             <template v-if="mapaStore.capas.reportes?.visible">
@@ -173,7 +180,8 @@
             </Transition>
 
             <!-- Badges flotantes: se apilan verticalmente cuando ambos están activos -->
-            <div class="absolute top-3 left-1/2 -translate-x-1/2 z-10 flex flex-col items-center gap-2 pointer-events-none">
+            <div
+                class="absolute top-3 left-1/2 -translate-x-1/2 z-10 flex flex-col items-center gap-2 pointer-events-none">
 
                 <!-- Badge de filtro territorial -->
                 <Transition name="slide-down">
@@ -185,7 +193,8 @@
                             {{ mapaStore.filtroTerritorial.tipo === 'canton' ? 'Cantón' : 'Parroquia' }}:
                             <strong>{{ mapaStore.filtroTerritorial.nombre }}</strong>
                         </span>
-                        <span class="text-xs text-slate-400 font-mono ml-1">{{ fmtKm(mapaStore.totalKmFiltrado) }} km</span>
+                        <span class="text-xs text-slate-400 font-mono ml-1">{{ fmtKm(mapaStore.totalKmFiltrado) }}
+                            km</span>
                         <button @click="mapaStore.setFiltroTerritorial(mapaStore.filtroTerritorial)"
                             class="text-slate-300 hover:text-slate-600 ml-1">
                             <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"
@@ -205,7 +214,8 @@
                         <span class="text-xs font-medium text-slate-700">
                             Estado: <strong>{{ mapaStore.filtroEstadoRural }}</strong>
                         </span>
-                        <span class="text-xs text-slate-400 font-mono ml-1">{{ fmtKm(mapaStore.kmEstadoFiltrado) }} km</span>
+                        <span class="text-xs text-slate-400 font-mono ml-1">{{ fmtKm(mapaStore.kmEstadoFiltrado) }}
+                            km</span>
                         <button @click="mapaStore.setFiltroEstado('')" class="text-slate-300 hover:text-slate-600 ml-1">
                             <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"
                                 stroke-width="2.5">
@@ -348,10 +358,11 @@ function initMap() {
 async function loadAllLayers() {
     cargandoCapas.value = true;
 
-    const [limite, rurales, urbanas] = await Promise.allSettled([
+    const [limite, rurales, urbanas, intervenciones] = await Promise.allSettled([
         portalFetch('/api/portal/territorio/limite'),
         portalFetch('/api/portal/vias/rurales'),
         portalFetch('/api/portal/vias/urbanas'),
+        portalFetch('/api/portal/vias/intervenciones'),
     ]);
 
     // ── 1. Límite provincial (fondo, siempre visible) ──────────────
@@ -428,6 +439,40 @@ async function loadAllLayers() {
         attachPopup('layer-rurales');
     } else {
         mapaStore.setCapaLoaded('rurales', false);
+    }
+
+    // ── 6. Intervenciones activas (pavimentación) — encima de rurales ──────
+    if (intervenciones.status === 'fulfilled' && intervenciones.value?.features?.length) {
+        map.addSource('vias-intervenciones', { type: 'geojson', data: intervenciones.value });
+        // Borde oscuro (crea contraste en cualquier fondo)
+        map.addLayer({
+            id: 'layer-intervenciones-bg',
+            type: 'line',
+            source: 'vias-intervenciones',
+            layout: { 'line-join': 'round', 'line-cap': 'butt' },
+            paint: {
+                'line-color': '#78350F',
+                'line-width': ['interpolate', ['linear'], ['zoom'], 8, 6, 14, 12],
+                'line-opacity': 0.9,
+            },
+        });
+        // Línea amarilla entrecortada principal (aspecto de obra)
+        map.addLayer({
+            id: 'layer-intervenciones',
+            type: 'line',
+            source: 'vias-intervenciones',
+            layout: { 'line-join': 'round', 'line-cap': 'butt' },
+            paint: {
+                'line-color': '#FDE047',
+                'line-width': ['interpolate', ['linear'], ['zoom'], 8, 3.5, 14, 7],
+                'line-dasharray': [4, 2],
+                'line-opacity': 1,
+            },
+        });
+        mapaStore.setCapaLoaded('intervenciones', true);
+        attachPopup('layer-intervenciones');
+    } else {
+        mapaStore.setCapaLoaded('intervenciones', intervenciones.status === 'fulfilled');
     }
 
     // Capa reportes ciudadanos
@@ -515,9 +560,11 @@ function attachPopup(layerId) {
             ? e.features[0].geometry.coordinates.slice()
             : e.lngLat;
 
-        const html = (props.capa === 'rural' || props.capa === 'urbana')
-            ? buildViaPopupHtml(props)
-            : buildReportePopupHtml(props);
+        const html = (props.capa === 'intervencion')
+            ? buildIntervencionPopupHtml(props)
+            : (props.capa === 'rural' || props.capa === 'urbana')
+                ? buildViaPopupHtml(props)
+                : buildReportePopupHtml(props);
 
         popup.setLngLat(coords).setHTML(html).addTo(map);
 
@@ -529,6 +576,43 @@ function attachPopup(layerId) {
 
     map.on('mouseenter', layerId, () => { map.getCanvas().style.cursor = 'pointer'; });
     map.on('mouseleave', layerId, () => { map.getCanvas().style.cursor = ''; });
+}
+
+function buildIntervencionPopupHtml(props) {
+    const kmT = props.km_tramo != null
+        ? `${Number(props.km_tramo).toLocaleString('es-EC', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km`
+        : '—';
+    const kmI = props.km_intervencion != null
+        ? `${Number(props.km_intervencion).toLocaleString('es-EC', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km`
+        : '—';
+
+    return `
+    <div style="font-family:inherit;min-width:220px;overflow:hidden">
+      <div style="background:#FEF9C3;padding:10px 12px;border-radius:8px 8px 0 0;margin:-12px -12px 10px;display:flex;align-items:center;gap:8px;border-bottom:3px solid #FDE047">
+        <span style="font-size:18px;line-height:1">🚧</span>
+        <div>
+          <div style="font-size:10px;font-weight:700;color:#9a3412;text-transform:uppercase;letter-spacing:.06em">Intervención Vial 2026</div>
+          <div style="font-size:11px;font-weight:600;color:#ea580c">${props.tipo_intervencion ?? 'Pavimentación'}</div>
+        </div>
+      </div>
+      <strong style="display:block;font-size:13px;color:#1e293b;line-height:1.4;margin-bottom:10px">${props.proyecto || props.nombre_via || 'Vía en intervención'}</strong>
+      <table style="border-collapse:collapse;font-size:12px;color:#475569;width:100%">
+        ${props.nombre_via ? `<tr><td style="padding:2px 8px 2px 0;color:#94a3b8">Segmento</td><td style="font-weight:500">${props.nombre_via}</td></tr>` : ''}
+        <tr>
+          <td style="padding:2px 8px 2px 0;color:#94a3b8">Tramo total</td>
+          <td style="font-weight:600">${kmT}</td>
+        </tr>
+        <tr>
+          <td style="padding:2px 8px 2px 0;color:#94a3b8">A pavimentar</td>
+          <td><span style="font-weight:700;color:#ea580c">${kmI}</span></td>
+        </tr>
+        <tr>
+          <td style="padding:4px 8px 0 0;color:#94a3b8">Año</td>
+          <td style="font-weight:600;padding-top:4px">${props.anio ?? 2026}</td>
+        </tr>
+        ${props.estado_via ? `<tr><td style="padding:2px 8px 2px 0;color:#94a3b8">Estado actual</td><td>${props.estado_via}</td></tr>` : ''}
+      </table>
+    </div>`;
 }
 
 function buildViaPopupHtml(props) {
@@ -559,9 +643,9 @@ function buildViaPopupHtml(props) {
 
 function buildReportePopupHtml(props) {
     const estadoMeta = {
-        pendiente:  { label: 'Pendiente',  color: '#F97316' },
+        pendiente: { label: 'Pendiente', color: '#F97316' },
         en_proceso: { label: 'En proceso', color: '#EAB308' },
-        resuelto:   { label: 'Resuelto',   color: '#10B981' },
+        resuelto: { label: 'Resuelto', color: '#10B981' },
     };
     const em = estadoMeta[props.estado] ?? { label: props.estado ?? '—', color: '#6B7280' };
     const desc = props.descripcion?.length > 100
@@ -608,7 +692,7 @@ function buildReportePopupHtml(props) {
           ${fecha ? row('📅', 'Fecha', fecha) : ''}
           ${props.via_nombre ? row('🛣️', 'Vía', props.via_nombre) : ''}
           ${props.jurisdiccion ? row('🏛️', 'Jurisdicción',
-            `<span style="display:inline-block;padding:1px 7px;border-radius:10px;font-size:11px;font-weight:600;
+        `<span style="display:inline-block;padding:1px 7px;border-radius:10px;font-size:11px;font-weight:600;
               color:${props.jurisdiccion === 'HGPT' ? '#92400e' : '#1e40af'};
               background:${props.jurisdiccion === 'HGPT' ? '#fef3c7' : '#dbeafe'}">
               ${props.jurisdiccion}
@@ -731,6 +815,7 @@ watch(
             limite: ['layer-limite-fill', 'layer-limite-line'],
             rurales: ['layer-rurales', 'layer-rurales-highlight'],
             urbanas: ['layer-urbanas'],
+            intervenciones: ['layer-intervenciones-bg', 'layer-intervenciones'],
             cantones: ['layer-cantones-fill', 'layer-cantones-line'],
             parroquias: ['layer-parroquias-fill', 'layer-parroquias-line'],
             reportes: ['layer-reportes-points', 'layer-reportes-cluster', 'layer-reportes-cluster-count'],

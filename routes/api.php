@@ -15,6 +15,7 @@ Route::prefix('portal')->middleware('throttle:120,1')->group(function () {
     Route::get('/vias/rurales',            [PortalController::class, 'viasRuralesGeoJson']);
     Route::get('/vias/rurales/estados',    [PortalController::class, 'estadosRurales']);
     Route::get('/vias/urbanas',            [PortalController::class, 'viasUrbanasGeoJson']);
+    Route::get('/vias/intervenciones',     [PortalController::class, 'intervencionesGeoJson']);
     // Territorio
     Route::get('/territorio/limite',       [PortalController::class, 'limiteProvincialGeoJson']);
     Route::get('/territorio/cantones',     [PortalController::class, 'cantonesGeoJson']);

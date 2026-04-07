@@ -22,6 +22,87 @@ class PortalController extends Controller
     // ------------------------------------------------------------------
 
     /**
+     * GET /api/portal/vias/intervenciones
+     * GeoJSON de los segmentos de la red rural con intervención activa (p.ej. pavimentación).
+     * Se obtiene uniendo proyectos_intervenciones con vias_rurales vía ILIKE sobre el nombre.
+     * Cacheado 1 hora; se invalida con /cache-clear.
+     */
+    public function intervencionesGeoJson(): Response
+    {
+        $cacheKey = 'portal.geojson.intervenciones.v1';
+
+        $cached = Cache::get($cacheKey);
+        if ($cached && str_contains($cached, '"type"')) {
+            return response($cached, 200)
+                ->header('Content-Type', 'application/json')
+                ->header('Cache-Control', 'public, max-age=3600');
+        }
+
+        $schema    = config('geodata.schema', 'public');
+        $table     = config('geodata.table', 'vias_rurales');
+        $geomCol   = config('geodata.geom_column', 'geom');
+        $idCol     = config('geodata.id_column', 'id_via');
+        $nombreCol = config('geodata.nombre_column', 'nombre');
+        $estadoCol = config('geodata.estado_column', 'estado');
+        $qualified = "\"{$schema}\".\"{$table}\"";
+
+        try {
+            $row = DB::selectOne("
+                SELECT json_build_object(
+                    'type',     'FeatureCollection',
+                    'features', COALESCE(json_agg(f), '[]'::json)
+                ) AS geojson
+                FROM (
+                    SELECT DISTINCT ON (v.{$idCol})
+                        json_build_object(
+                            'type',     'Feature',
+                            'geometry', public.ST_AsGeoJSON(public.ST_Transform(v.{$geomCol}, 4326))::json,
+                            'properties', json_build_object(
+                                'id',               v.{$idCol},
+                                'nombre_via',       COALESCE(v.{$nombreCol}, ''),
+                                'proyecto',         p.nombre,
+                                'tipo_intervencion',p.tipo_intervencion,
+                                'km_tramo',         p.km_tramo,
+                                'km_intervencion',  p.km_intervencion,
+                                'anio',             p.anio,
+                                'estado_via',       UPPER(TRIM(COALESCE(v.{$estadoCol}, ''))),
+                                'capa',             'intervencion'
+                            )
+                        ) AS f
+                    FROM proyectos_intervenciones p
+                    JOIN {$qualified} v
+                        ON v.{$geomCol} IS NOT NULL
+                       AND p.nombre_via_clave IS NOT NULL
+                       AND (
+                           -- Caso normal: match por nombre del segmento
+                           (p.nombre_via_destino IS NULL
+                            AND LOWER(TRIM(COALESCE(v.{$nombreCol}, ''))) ILIKE '%' || LOWER(TRIM(p.nombre_via_clave)) || '%')
+                           OR
+                           -- Caso S/D: requiere origen Y destino ambos coincidan
+                           (p.nombre_via_destino IS NOT NULL
+                            AND LOWER(TRIM(COALESCE(v.origen, '')))  ILIKE '%' || LOWER(TRIM(p.nombre_via_clave))    || '%'
+                            AND LOWER(TRIM(COALESCE(v.destino, ''))) ILIKE '%' || LOWER(TRIM(p.nombre_via_destino)) || '%')
+                       )
+                    WHERE p.activo = true
+                    ORDER BY v.{$idCol}, p.id
+                ) sub
+            ");
+
+            $json = $row->geojson;
+
+            Cache::put($cacheKey, $json, 3600);
+
+            return response($json, 200)
+                ->header('Content-Type', 'application/json')
+                ->header('Cache-Control', 'public, max-age=3600');
+        } catch (\Exception $e) {
+            Log::error('PortalController: error GeoJSON intervenciones', ['error' => $e->getMessage()]);
+            return response('{"type":"FeatureCollection","features":[]}', 200)
+                ->header('Content-Type', 'application/json');
+        }
+    }
+
+    /**
      * GET /api/portal/vias/rurales
      * GeoJSON de la red vial rural administrada por el HGPT.
      * Usa los nombres de columna reales del config (geodata.php).
@@ -369,11 +450,13 @@ class PortalController extends Controller
             'portal.geojson.parroquias.v5',
             'portal.geojson.limite.v2',
             'portal.geojson.urbanas.v3',
+            'portal.geojson.intervenciones.v1',
             'portal.estados.rurales',
             'portal.stats',
             'portal.stats.canton',
             'portal.dashboard.red_vial',
             'portal.dashboard.reportes',
+            'portal.dashboard.intervenciones',
         ];
         foreach ($keys as $key) {
             Cache::forget($key);
@@ -646,13 +729,85 @@ class PortalController extends Controller
      */
     public function dashboard(): JsonResponse
     {
-        $redVial  = Cache::remember('portal.dashboard.red_vial', 3600,  fn() => $this->buildRedVialDashboard());
-        $reportes = Cache::remember('portal.dashboard.reportes',  300, fn() => $this->buildReportesDashboard());
+        $redVial        = Cache::remember('portal.dashboard.red_vial',        3600, fn() => $this->buildRedVialDashboard());
+        $reportes       = Cache::remember('portal.dashboard.reportes',          300, fn() => $this->buildReportesDashboard());
+        $intervenciones = Cache::remember('portal.dashboard.intervenciones',   3600, fn() => $this->buildIntervencionesDashboard());
 
         return response()->json([
-            'success'  => true,
-            'data'     => compact('redVial', 'reportes'),
+            'success' => true,
+            'data'    => compact('redVial', 'reportes', 'intervenciones'),
         ]);
+    }
+
+    private function buildIntervencionesDashboard(): array
+    {
+        try {
+            $schema    = config('geodata.schema', 'public');
+            $table     = config('geodata.table', 'vias_rurales');
+            $geomCol   = config('geodata.geom_column', 'geom');
+            $nombreCol = config('geodata.nombre_column', 'nombre');
+            $qualified = "\"{$schema}\".\"{$table}\"";
+
+            // Total de km de intervención (suma directa de la tabla de proyectos)
+            $totals = \DB::selectOne("
+                SELECT
+                    COUNT(*)                         AS total_proyectos,
+                    COALESCE(SUM(km_intervencion), 0) AS km_intervencion,
+                    COALESCE(SUM(km_tramo), 0)        AS km_tramo
+                FROM proyectos_intervenciones
+                WHERE activo = true
+            ");
+
+            // Listado de proyectos con detección de si hay match en la capa
+            $proyectos = \DB::select("
+                SELECT
+                    p.id,
+                    p.nombre,
+                    p.nombre_via_clave,
+                    p.nombre_via_destino,
+                    p.tipo_intervencion,
+                    p.km_tramo,
+                    p.km_intervencion,
+                    p.anio,
+                    EXISTS (
+                        SELECT 1 FROM {$qualified} v
+                        WHERE v.{$geomCol} IS NOT NULL
+                          AND p.nombre_via_clave IS NOT NULL
+                          AND (
+                              (p.nombre_via_destino IS NULL
+                               AND LOWER(TRIM(COALESCE(v.{$nombreCol},''))) ILIKE '%' || LOWER(TRIM(p.nombre_via_clave)) || '%')
+                              OR
+                              (p.nombre_via_destino IS NOT NULL
+                               AND LOWER(TRIM(COALESCE(v.origen,'')))  ILIKE '%' || LOWER(TRIM(p.nombre_via_clave))    || '%'
+                               AND LOWER(TRIM(COALESCE(v.destino,''))) ILIKE '%' || LOWER(TRIM(p.nombre_via_destino)) || '%')
+                          )
+                        LIMIT 1
+                    ) AS tiene_match
+                FROM proyectos_intervenciones p
+                WHERE p.activo = true
+                ORDER BY p.id
+            ");
+
+            return [
+                'resumen' => [
+                    'total_proyectos' => (int) $totals->total_proyectos,
+                    'km_intervencion' => round((float) $totals->km_intervencion, 1),
+                    'km_tramo'        => round((float) $totals->km_tramo, 1),
+                ],
+                'proyectos' => array_map(fn($p) => [
+                    'id'               => $p->id,
+                    'nombre'           => $p->nombre,
+                    'tipo_intervencion' => $p->tipo_intervencion,
+                    'km_tramo'         => (float) $p->km_tramo,
+                    'km_intervencion'  => (float) $p->km_intervencion,
+                    'anio'             => (int) $p->anio,
+                    'tiene_match'      => (bool) $p->tiene_match,
+                ], $proyectos),
+            ];
+        } catch (\Exception $e) {
+            Log::error('dashboard: error intervenciones', ['error' => $e->getMessage()]);
+            return ['resumen' => ['total_proyectos' => 0, 'km_intervencion' => 0, 'km_tramo' => 0], 'proyectos' => []];
+        }
     }
 
     private function buildRedVialDashboard(): array

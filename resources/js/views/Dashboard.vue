@@ -6,13 +6,15 @@
             <div class="flex items-center justify-between gap-4">
                 <div>
                     <h1 class="text-xl font-bold text-slate-800">Resumen Ejecutivo</h1>
-                    <p class="text-sm text-slate-500 mt-0.5">Red Vial Provincial — Tungurahua {{ new Date().getFullYear() }}</p>
+                    <p class="text-sm text-slate-500 mt-0.5">Red Vial Provincial — Tungurahua {{ new
+                        Date().getFullYear() }}</p>
                 </div>
                 <button @click="store.cargarDashboard()" :disabled="store.cargando"
                     class="flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-700 disabled:opacity-40 transition-colors">
                     <svg class="w-3.5 h-3.5" :class="{ 'animate-spin': store.cargando }" fill="none" viewBox="0 0 24 24"
                         stroke="currentColor" stroke-width="2">
-                        <path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                        <path
+                            d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
                             stroke-linecap="round" stroke-linejoin="round" />
                     </svg>
                     Actualizar
@@ -88,8 +90,7 @@
                         </div>
                         <div class="flex gap-1 bg-slate-100 rounded-lg p-0.5 shrink-0">
                             <button v-for="tab in tabsRed" :key="tab.key" @click="tabRed = tab.key"
-                                class="text-xs px-3 py-1.5 rounded-md font-medium transition-colors"
-                                :class="tabRed === tab.key
+                                class="text-xs px-3 py-1.5 rounded-md font-medium transition-colors" :class="tabRed === tab.key
                                     ? 'bg-white text-slate-900 shadow-sm'
                                     : 'text-slate-500 hover:text-slate-700'">
                                 {{ tab.label }}
@@ -111,22 +112,24 @@
                                 </span>
                             </div>
                             <!-- Por estado -->
-                            <div v-for="est in rv.general.estados" :key="est.estado"
-                                class="flex items-center gap-3">
+                            <div v-for="est in rv.general.estados" :key="est.estado" class="flex items-center gap-3">
                                 <span class="w-2.5 h-2.5 rounded-full shrink-0"
                                     :style="{ backgroundColor: colorEstado(est.estado) }"></span>
                                 <span class="text-sm text-slate-700 flex-1 min-w-0 truncate">{{ est.estado }}</span>
                                 <!-- Barra proporcional -->
-                                <div class="w-28 h-2 bg-slate-100 rounded-full overflow-hidden hidden sm:block shrink-0">
+                                <div
+                                    class="w-28 h-2 bg-slate-100 rounded-full overflow-hidden hidden sm:block shrink-0">
                                     <div class="h-full rounded-full"
                                         :style="{ width: pct(est.km_total, rv.general.total_km) + '%', backgroundColor: colorEstado(est.estado) }">
                                     </div>
                                 </div>
-                                <span class="text-xs font-semibold tabular-nums w-12 text-right shrink-0 hidden sm:block"
+                                <span
+                                    class="text-xs font-semibold tabular-nums w-12 text-right shrink-0 hidden sm:block"
                                     :style="{ color: colorEstado(est.estado) }">
                                     {{ pct(est.km_total, rv.general.total_km).toFixed(1) }}%
                                 </span>
-                                <span class="text-sm font-semibold text-slate-800 tabular-nums w-24 text-right shrink-0">
+                                <span
+                                    class="text-sm font-semibold text-slate-800 tabular-nums w-24 text-right shrink-0">
                                     {{ fmtKm(est.km_total) }} km
                                 </span>
                                 <span class="text-xs text-slate-400 tabular-nums w-20 text-right shrink-0">
@@ -162,8 +165,7 @@
                                         <div class="flex gap-1 items-center h-3">
                                             <template v-for="est in c.por_estado" :key="est.estado">
                                                 <div class="h-3 rounded-sm min-w-[3px]"
-                                                    :title="`${est.estado}: ${fmtKm(est.km_total)} km`"
-                                                    :style="{
+                                                    :title="`${est.estado}: ${fmtKm(est.km_total)} km`" :style="{
                                                         width: pct(est.km_total, c.km_total) + '%',
                                                         backgroundColor: colorEstado(est.estado),
                                                         maxWidth: '200px',
@@ -204,7 +206,8 @@
                                 <tr v-for="p in parroquiasFiltradas" :key="p.canton + p.parroquia"
                                     class="hover:bg-slate-50 transition-colors">
                                     <td class="px-6 py-2.5 font-medium text-slate-800">{{ p.parroquia }}</td>
-                                    <td class="px-4 py-2.5 text-slate-500 hidden md:table-cell text-xs">{{ p.canton }}</td>
+                                    <td class="px-4 py-2.5 text-slate-500 hidden md:table-cell text-xs">{{ p.canton }}
+                                    </td>
                                     <td class="px-4 py-2.5 text-right tabular-nums text-slate-700 font-semibold">
                                         {{ fmtKm(p.km_total) }}
                                     </td>
@@ -215,8 +218,7 @@
                                         <div class="flex gap-1 items-center h-3">
                                             <template v-for="est in p.por_estado" :key="est.estado">
                                                 <div class="h-3 rounded-sm min-w-[3px]"
-                                                    :title="`${est.estado}: ${fmtKm(est.km_total)} km`"
-                                                    :style="{
+                                                    :title="`${est.estado}: ${fmtKm(est.km_total)} km`" :style="{
                                                         width: pct(est.km_total, p.km_total) + '%',
                                                         backgroundColor: colorEstado(est.estado),
                                                         maxWidth: '200px',
@@ -236,6 +238,88 @@
                         <p v-if="!parroquiasFiltradas.length" class="text-center text-sm text-slate-400 py-8">
                             Sin resultados para "{{ buscarParroquia }}"
                         </p>
+                    </div>
+
+                </section>
+
+                <!-- ═══════════════════════════════════════════════════════
+                     INTERVENCIÓN VIAL 2026
+                ═══════════════════════════════════════════════════════ -->
+                <section v-if="iv" class="bg-white rounded-2xl shadow-sm ring-1 ring-black/5 overflow-hidden">
+
+                    <!-- Header -->
+                    <div class="flex items-center gap-3 px-6 pt-5 pb-3 border-b border-slate-100">
+                        <span class="flex items-center justify-center w-8 h-8 rounded-lg shrink-0"
+                            style="background:repeating-linear-gradient(90deg,#FDE047 0,#FDE047 6px,#78350F 6px,#78350F 9px)">
+                        </span>
+                        <div>
+                            <h2 class="text-sm font-semibold text-slate-800">Intervención 2026</h2>
+                            <p class="text-xs text-slate-400 mt-0.5">Proyectos de pavimentación — Red Provincial HGPT
+                            </p>
+                        </div>
+                        <div class="ml-auto flex gap-6 text-center shrink-0">
+                            <div>
+                                <p class="text-2xl font-bold text-amber-600 tabular-nums leading-none">{{
+                                    fmtN(iv.resumen.total_proyectos) }}</p>
+                                <p class="text-xs text-slate-400 mt-1">proyectos</p>
+                            </div>
+                            <div>
+                                <p class="text-2xl font-bold text-amber-600 tabular-nums leading-none">{{
+                                    fmtKm(iv.resumen.km_intervencion) }}</p>
+                                <p class="text-xs text-slate-400 mt-1">km a pavimentar</p>
+                            </div>
+                            <div>
+                                <p class="text-2xl font-bold text-slate-600 tabular-nums leading-none">{{
+                                    fmtKm(iv.resumen.km_tramo) }}
+                                </p>
+                                <p class="text-xs text-slate-400 mt-1">km de tramo</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Tabla de proyectos -->
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm">
+                            <thead>
+                                <tr class="text-xs text-slate-400 uppercase tracking-wider border-b border-slate-100">
+                                    <th class="text-left px-6 py-3 font-medium">#</th>
+                                    <th class="text-left px-2 py-3 font-medium">Corredor vial</th>
+                                    <th class="text-right px-4 py-3 font-medium">Tramo</th>
+                                    <th class="text-right px-4 py-3 font-medium">A pavimentar</th>
+                                    <th class="text-center px-4 py-3 font-medium hidden md:table-cell">En mapa</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-50">
+                                <tr v-for="(p, i) in iv.proyectos" :key="p.id"
+                                    class="hover:bg-amber-50/40 transition-colors">
+                                    <td class="px-6 py-3 text-slate-400 tabular-nums text-xs">{{ i + 1 }}</td>
+                                    <td class="px-2 py-3 font-medium text-slate-800 text-xs leading-snug max-w-xs">{{
+                                        p.nombre }}</td>
+                                    <td class="px-4 py-3 text-right tabular-nums text-slate-500 text-xs">{{
+                                        fmtKm(p.km_tramo) }} km</td>
+                                    <td class="px-4 py-3 text-right tabular-nums font-semibold text-amber-600 text-xs">
+                                        {{
+                                        fmtKm(p.km_intervencion) }} km</td>
+                                    <td class="px-4 py-3 text-center hidden md:table-cell">
+                                        <span v-if="p.tiene_match"
+                                            class="inline-block w-2.5 h-2.5 rounded-full bg-green-500"
+                                            title="Visible en el mapa"></span>
+                                        <span v-else class="inline-block w-2.5 h-2.5 rounded-full bg-slate-300"
+                                            title="Sin match en capa vial"></span>
+                                    </td>
+                                </tr>
+                                <!-- Fila total -->
+                                <tr class="bg-amber-50 font-semibold">
+                                    <td class="px-6 py-3 text-xs text-slate-500" colspan="2">TOTAL</td>
+                                    <td class="px-4 py-3 text-right tabular-nums text-slate-600 text-xs">{{
+                                        fmtKm(iv.resumen.km_tramo)
+                                        }} km</td>
+                                    <td class="px-4 py-3 text-right tabular-nums text-amber-700 text-xs">{{
+                                        fmtKm(iv.resumen.km_intervencion) }} km</td>
+                                    <td class="hidden md:table-cell"></td>
+                                </tr>
+                            </tbody>
+                        </table>
                     </div>
 
                 </section>
@@ -292,7 +376,8 @@
                             <h3 class="text-xs font-semibold uppercase tracking-widest text-slate-400 mb-4">
                                 Por tipo de incidente
                             </h3>
-                            <div v-if="!rp.global.por_tipo.length" class="text-xs text-slate-400 italic">Sin datos.</div>
+                            <div v-if="!rp.global.por_tipo.length" class="text-xs text-slate-400 italic">Sin datos.
+                            </div>
                             <div v-else class="space-y-3">
                                 <div v-for="tipo in rp.global.por_tipo" :key="tipo.sigla"
                                     class="flex items-center gap-3">
@@ -323,8 +408,8 @@
                                     Por cantón
                                 </h3>
                             </div>
-                            <div v-if="!rp.porCanton.length"
-                                class="px-5 pb-4 text-xs text-slate-400 italic">Sin datos.</div>
+                            <div v-if="!rp.porCanton.length" class="px-5 pb-4 text-xs text-slate-400 italic">Sin datos.
+                            </div>
                             <table v-else class="w-full text-xs">
                                 <thead>
                                     <tr class="text-slate-400 uppercase tracking-wider border-b border-slate-100">
@@ -378,12 +463,13 @@ onMounted(() => {
 // ── Atajos a los datos ───────────────────────────────────────────────
 const rv = computed(() => store.datos?.redVial);
 const rp = computed(() => store.datos?.reportes);
+const iv = computed(() => store.datos?.intervenciones);
 
 // ── Tabs red vial ────────────────────────────────────────────────────
 const tabRed = ref('general');
 const tabsRed = [
-    { key: 'general',   label: 'General' },
-    { key: 'canton',    label: 'Por Cantón' },
+    { key: 'general', label: 'General' },
+    { key: 'canton', label: 'Por Cantón' },
     { key: 'parroquia', label: 'Por Parroquia' },
 ];
 
@@ -402,13 +488,13 @@ const parroquiasFiltradas = computed(() => {
 const COLORES = {
     'EXCELENTE': '#15803D',
     'MUY BUENO': '#22C55E',
-    'BUENO':     '#86EFAC',
-    'REGULAR':   '#F59E0B',
-    'MALO':      '#EF4444',
-    'MUY MALO':  '#DC2626',
-    'DEFICIENTE':'#DC2626',
-    'PÉSIMO':    '#991B1B',
-    'SIN ESTADO':'#94A3B8',
+    'BUENO': '#86EFAC',
+    'REGULAR': '#F59E0B',
+    'MALO': '#EF4444',
+    'MUY MALO': '#DC2626',
+    'DEFICIENTE': '#DC2626',
+    'PÉSIMO': '#991B1B',
+    'SIN ESTADO': '#94A3B8',
 };
 function colorEstado(estado) {
     return COLORES[estado?.toUpperCase()] ?? '#6B7280';

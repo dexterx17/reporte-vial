@@ -73,6 +73,7 @@ const capasConfig = [
     { key: 'limite', label: 'Límite Provincial', color: '#1a5c34' },
     { key: 'rurales', label: 'Vías Rurales (HGPT)', color: '#22C55E' },
     { key: 'urbanas', label: 'Vías Urbanas (Ambato)', color: '#3B82F6' },
+    { key: 'intervenciones', label: 'Intervención 2026', color: '#FDE047' },
     { key: 'cantones', label: 'Cantones (km de red)', color: '#7C3AED' },
     { key: 'parroquias', label: 'Parroquias (km de red)', color: '#DB2777' },
     { key: 'reportes', label: 'Reportes Ciudadanos', color: '#EF4444' },

@@ -6,6 +6,7 @@ export const useMapaStore = defineStore('mapa', () => {
         limite: { visible: true, loaded: false, error: false },
         rurales: { visible: true, loaded: false, error: false },
         urbanas: { visible: true, loaded: false, error: false },
+        intervenciones: { visible: true, loaded: false, error: false },
         cantones: { visible: false, loaded: false, error: false },
         parroquias: { visible: false, loaded: false, error: false },
         reportes: { visible: true, loaded: false, error: false },
