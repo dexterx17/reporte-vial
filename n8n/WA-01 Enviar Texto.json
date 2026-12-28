@@ -1,0 +1,293 @@
+{
+  "name": "WA-01 Enviar Texto",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "jsonExample",
+        "jsonExample": "{\n  \"telefono\": \"593983706086\",\n  \"mensaje\": \"Texto a enviar\"\n}"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -480,
+        -32
+      ],
+      "id": "94e3deaa-6119-470e-be0d-56254828652a",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={\n  \"ok\": false,\n  \"error\": \"telefono o mensaje vacio\",\n  \"telefono\": \"{{$json.telefono}}\",\n  \"mensaje\": \"{{$json.mensaje}}\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        176,
+        144
+      ],
+      "id": "f7333e71-e1b0-43d1-aad6-d521dd45bfc8",
+      "name": "SET - Error Validacion"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://evolutionapi.tungurahua.gob.ec/message/sendText/One Dev Pruebas",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "number",
+              "value": "={{ $('Code - Normalizar Envio').first().json.telefono }}"
+            },
+            {
+              "name": "text",
+              "value": "={{ $('Code - Normalizar Envio').first().json.mensaje }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "112e8d40-dfbd-4246-b584-ca4991ec98c1",
+      "name": "HTTP - Evolution Send Text",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        224,
+        -192
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "rLROgq5peSfDOJqd",
+          "name": "Header Auth account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "629d0a2c-a46e-421f-985e-034502558829",
+              "name": "ok",
+              "value": "true",
+              "type": "string"
+            },
+            {
+              "id": "c40a0fe0-294c-4b16-b345-b1918b5f68e1",
+              "name": "telefono",
+              "value": "={{ $('Code - Normalizar Envio').first().json.telefono }}",
+              "type": "string"
+            },
+            {
+              "id": "ca594e86-e619-40a2-9f86-2d6ca6963080",
+              "name": "mensaje",
+              "value": "={{ $('Code - Normalizar Envio').first().json.mensaje}}",
+              "type": "string"
+            },
+            {
+              "id": "46798cfb-2cef-4ef4-b6c8-6e294b616df4",
+              "name": "response_raw",
+              "value": "={{ JSON.stringify($('HTTP - Evolution Send Text').first().json) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        432,
+        -192
+      ],
+      "id": "d0ed9c5c-3644-4f1f-8f7f-705ab53e487e",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -496,
+        -256
+      ],
+      "id": "5a4895fd-c723-4692-a922-27bc68413636",
+      "name": "When clicking ‘Execute workflow’",
+      "alwaysOutputData": false,
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "06d71f14-3ba5-4b80-95a3-2c1dc488644b",
+              "name": "telefono",
+              "value": "593983706086",
+              "type": "string"
+            },
+            {
+              "id": "76af01fe-7e11-4b2a-adf9-331410bc8796",
+              "name": "mensaje",
+              "value": "ahi fuimos",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -288,
+        -256
+      ],
+      "id": "543dde67-532e-4498-aebb-9705f98b862d",
+      "name": "Edit Fields1",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "704fac17-a143-4a0a-9f0a-7f26e6116c4d",
+              "leftValue": "={{ $json.telefono }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "8bf93329-5566-4612-9336-12cd18ff97cc",
+              "leftValue": "={{ $json.mensaje }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -16,
+        -32
+      ],
+      "id": "49936a83-a39b-4871-b327-dda923ecd347",
+      "name": "IF - Datos Validos"
+    },
+    {
+      "parameters": {
+        "jsCode": "const telefonoRaw = $json.telefono;\nconst mensajeRaw = $json.mensaje;\n\nconst telefono = Array.isArray(telefonoRaw)\n  ? String(telefonoRaw[0] ?? '').trim()\n  : String(telefonoRaw ?? '').trim();\n\nconst mensaje = Array.isArray(mensajeRaw)\n  ? String(mensajeRaw[0] ?? '').trim()\n  : String(mensajeRaw ?? '').trim();\n\nreturn [\n  {\n    json: {\n      telefono,\n      mensaje,\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -224,
+        -32
+      ],
+      "id": "189670c0-c1a0-4fec-bdff-a4c54ab07f03",
+      "name": "Code - Normalizar Envio"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Code - Normalizar Envio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP - Evolution Send Text": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields1": {
+      "main": [
+        []
+      ]
+    },
+    "IF - Datos Validos": {
+      "main": [
+        [
+          {
+            "node": "HTTP - Evolution Send Text",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "SET - Error Validacion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Normalizar Envio": {
+      "main": [
+        [
+          {
+            "node": "IF - Datos Validos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "7452be65-5ab9-4938-8f15-3b86b3f6808c",
+  "meta": {
+    "instanceId": "219ac3698b5377d70748ac2d962d007ed770309be715ec37289000095513b355"
+  },
+  "id": "oqdNUMA0aBMpYltQ",
+  "tags": []
+}

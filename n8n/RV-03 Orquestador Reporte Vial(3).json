@@ -1,0 +1,3947 @@
+{
+  "name": "RV-03 Orquestador Reporte Vial",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -608,
+        -80
+      ],
+      "id": "695d4ffe-8def-449f-a0db-78d4cf003e48",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "ad73511b-aab7-4fb3-9644-6b6512c315ab",
+              "leftValue": "={{ $json.ya_procesado }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        112,
+        -80
+      ],
+      "id": "62622038-f0d3-4db0-8260-12aac28d98e3",
+      "name": "IF - Ya procesado"
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n  \"ok\": true,\n  \"procesado\": true,\n  \"mensaje\": \"Evento ya procesado\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        304,
+        -272
+      ],
+      "id": "cc89291b-b8db-4818-8b3a-91facf61e82f",
+      "name": "Fin - Ya Procesado"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n  EXISTS (\n    SELECT 1\n    FROM \"geo.tungurahua.vias\".bot_sesiones_whatsapp\n    WHERE telefono = $1\n  ) AS sesion_existe,\n  (\n    SELECT row_to_json(t)\n    FROM (\n      SELECT \n  telefono,\n  estado,\n  tipo_reporte_id,\n  tipo_reporte_nombre,\n  latitud,\n  longitud,\n  via_json,\n  descripcion,\n  media_url,\n  mime_type,\n  nombre,\n  cedula,\n  duplicados_json,\n  ultimo_message_id,\n  ultimo_error_registro,\n  intentos_registro,\n  jurisdiccion,\n  responsable,\n  criterio_jurisdiccion,\n  jurisdiccion_json,\n  thumbnail_base64,\n  thumbnail_data_uri,\n  direct_path,\n  media_key_json,\n  created_at,\n  (updated_at AT TIME ZONE 'America/Guayaquil') AS updated_at\n      FROM \"geo.tungurahua.vias\".bot_sesiones_whatsapp\n      WHERE telefono = $1\n      LIMIT 1\n    ) t\n  ) AS sesion;",
+        "options": {
+          "queryReplacement": "={{ [ String($('When Executed by Another Workflow').first().json.telefono).trim() ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        320,
+        16
+      ],
+      "id": "ae9023be-ca51-44c5-9d5c-81ee3dbddc35",
+      "name": "PG - Buscar Sesion",
+      "credentials": {
+        "postgres": {
+          "id": "ql5t41HTYt1fL3Ou",
+          "name": "PGSQL - GISDATA HGPT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const evento = $('Code - Normalizar Entrada').first().json;\nconst consultaSesion = $json;\n\nlet sesion = consultaSesion.sesion ?? {\n  telefono: evento.telefono,\n  estado: 'idle',\n  tipo_reporte_id: null,\n  tipo_reporte_nombre: null,\n  latitud: null,\n  longitud: null,\n  via_json: null,\n  descripcion: null,\n  media_url: null,\n  mime_type: null,\n  nombre: null,\n  cedula: null,\n  duplicados_json: null,\n  updated_at: null,\n};\n\nconst maxMinutes = 60;\nlet sesionExpirada = false;\n\nif (sesion.updated_at) {\n  const updated = new Date(sesion.updated_at);\n  const now = new Date();\n  const diffMs = now - updated;\n  const diffMinutes = diffMs / 1000 / 60;\n\n  if (diffMinutes > maxMinutes) {\n    sesionExpirada = true;\n    sesion = {\n      telefono: evento.telefono,\n      estado: 'idle',\n      tipo_reporte_id: null,\n      tipo_reporte_nombre: null,\n      latitud: null,\n      longitud: null,\n      via_json: null,\n      descripcion: null,\n      media_url: null,\n      mime_type: null,\n      nombre: null,\n      cedula: null,\n      duplicados_json: null,\n      updated_at: null,\n    };\n  }\n}\n\nreturn [\n  {\n    json: {\n      ...evento,\n      sesion_existe: consultaSesion.sesion_existe ?? false,\n      sesion_expirada: sesionExpirada,\n      sesion,\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        528,
+        16
+      ],
+      "id": "a13f049c-8715-4e85-9fa6-44cefcbdc43f",
+      "name": "Unir Evento y Sesion"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $json;\nconst sesion = input.sesion ?? {};\nconst textoOriginal = (input.mensaje_texto || '').trim();\nconst texto = textoOriginal.toLowerCase();\nconst tipoMensaje = input.tipo_mensaje;\nconst estado = sesion.estado || 'idle';\n\nconst yesWords = ['si', 'sí', 'confirmar', 'ok'];\nconst noWords = ['no', 'cancelar', 'salir', 'reiniciar'];\n\nconst tipos = {\n  '1': { id: 1, nombre: 'Deslizamiento' },\n  '2': { id: 2, nombre: 'Bloqueo' },\n  '3': { id: 3, nombre: 'Bache o daño severo' },\n  '4': { id: 4, nombre: 'Socavón o hundimiento' },\n  '5': { id: 5, nombre: 'Daño en drenaje' },\n  '6': { id: 6, nombre: 'Daño en puente o paso' },\n  '7': { id: 7, nombre: 'Señalización dañada' },\n  '8': { id: 8, nombre: 'Otro incidente vial' },\n};\n\nconst aliases = {\n  deslizamiento: '1',\n  derrumbe: '1',\n  bloqueo: '2',\n  bache: '3',\n  socavon: '4',\n  socavón: '4',\n  drenaje: '5',\n  puente: '6',\n  senalizacion: '7',\n  señalizacion: '7',\n  señalización: '7',\n  otro: '8',\n};\n\nlet accion = 'fallback';\nlet tipo_reporte_id = null;\nlet tipo_reporte_nombre = null;\n\nif (noWords.includes(texto)) {\n  accion = 'cancelar';\n} else if (estado === 'idle') {\n  if (\n    texto.includes('report') ||\n    texto.includes('incidente') ||\n    texto.includes('bache') ||\n    texto.includes('vía') ||\n    texto.includes('via')\n  ) {\n    accion = 'iniciar_reporte';\n  }\n} else if (estado === 'esperando_tipo') {\n  const clave = tipos[texto] ? texto : aliases[texto];\n  if (clave && tipos[clave]) {\n    accion = 'registrar_tipo';\n    tipo_reporte_id = tipos[clave].id;\n    tipo_reporte_nombre = tipos[clave].nombre;\n  }\n} else if (estado === 'esperando_ubicacion') {\n  if (tipoMensaje === 'location' && input.latitud && input.longitud) {\n    accion = 'registrar_ubicacion';\n  }\n} else if (estado === 'esperando_descripcion') {\n  if (tipoMensaje === 'text' && texto.length >= 5) {\n    accion = 'registrar_descripcion';\n  }\n} else if (estado === 'esperando_foto') {\n  if (tipoMensaje === 'image' && input.media_url) {\n    accion = 'registrar_foto';\n  } else if (tipoMensaje === 'text' && ['omitir', 'saltar', 'continuar'].includes(texto)) {\n    accion = 'omitir_foto';\n  }\n} else if (estado === 'esperando_nombre') {\n  if (tipoMensaje === 'text' && texto.length >= 5) {\n    accion = 'registrar_nombre';\n  }\n} else if (estado === 'esperando_cedula') {\n  if (/^\\d{10}$/.test(texto)) {\n    accion = 'registrar_cedula';\n  }\n} else if (estado === 'esperando_confirmacion') {\n  if (yesWords.includes(texto)) {\n    accion = 'confirmar';\n  } else if (noWords.includes(texto)) {\n    accion = 'cancelar';\n  }\n}\n\nreturn [{\n  json: {\n    ...input,\n    estado_actual: estado,\n    accion,\n    tipo_reporte_id,\n    tipo_reporte_nombre,\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        736,
+        16
+      ],
+      "id": "a4843b7f-ad3b-42d1-a7a8-007f2a0787f8",
+      "name": "Resolver Accion"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "iniciar_reporte",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "e9ca12ae-a433-4cc4-9e7c-ee17b1f25798"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "iniciar_reporte"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "5abaef1c-31ee-4934-aade-bc4e4a6bd729",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "registrar_tipo",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "registrar_tipo"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "7c9670b2-b661-4ab2-b97d-609587922190",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "registrar_ubicacion",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "registrar_ubicacion"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "5e5db976-4c8f-4607-81a7-21203b18332e",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "registrar_descripcion",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "registrar_descripcion"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "8602e809-44bb-4a03-a81f-f8795103dbcd",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "registrar_foto",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "registrar_foto"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "43b253e6-2529-48b4-8a1f-5301f505ba08",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "omitir_foto",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "omitir_foto"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "f80b943c-ee61-469e-abb2-fb30456c3e7d",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "registrar_nombre",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "registrar_nombre"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "026a2a13-7bab-4b99-ae69-58cde15045c4",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "registrar_cedula",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "registrar_cedula"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "5a659bb0-4fee-4648-bf75-fe53ec46c383",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "confirmar",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "confirmar"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "6e622668-fa23-4493-8269-cd167d66c4c9",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "cancelar",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "cancelar"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        1168,
+        -128
+      ],
+      "id": "c22ef815-a405-4990-b272-9f7142eb9151",
+      "name": "Switch - Accion"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT EXISTS (\n  SELECT 1\n  FROM \"geo.tungurahua.vias\".bot_mensajes_procesados\n  WHERE message_id = $1\n) AS ya_procesado;",
+        "options": {
+          "queryReplacement": "={{ [ String($('When Executed by Another Workflow').first().json.message_id).trim() ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -96,
+        -80
+      ],
+      "id": "f4f809d7-6552-45b2-942f-c6527e26449e",
+      "name": "PG - Buscar Mensaje Procesado",
+      "credentials": {
+        "postgres": {
+          "id": "ql5t41HTYt1fL3Ou",
+          "name": "PGSQL - GISDATA HGPT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO \"geo.tungurahua.vias\".bot_sesiones_whatsapp (\n  telefono, estado, updated_at, created_at\n)\nVALUES (\n  $1, 'esperando_tipo', NOW(), NOW()\n)\nON CONFLICT (telefono)\nDO UPDATE SET\n  estado = 'esperando_tipo',\n  tipo_reporte_id = NULL,\n  tipo_reporte_nombre = NULL,\n  latitud = NULL,\n  longitud = NULL,\n  via_json = NULL,\n  descripcion = NULL,\n  media_url = NULL,\n  mime_type = NULL,\n  nombre = NULL,\n  cedula = NULL,\n  duplicados_json = NULL,\n  ultimo_message_id = NULL,\n  updated_at = NOW();",
+        "options": {
+          "queryReplacement": "={{ [ String($('When Executed by Another Workflow').first().json.telefono).trim() ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1600,
+        -2064
+      ],
+      "id": "ea3c1f12-1a00-41eb-bff9-a2f84b362370",
+      "name": "PG - Upsert Inicio Sesion",
+      "credentials": {
+        "postgres": {
+          "id": "ql5t41HTYt1fL3Ou",
+          "name": "PGSQL - GISDATA HGPT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO \"geo.tungurahua.vias\".bot_mensajes_procesados (\n  message_id,\n  telefono,\n  created_at\n)\nVALUES (\n  $1,\n  $2,\n  NOW()\n)\nON CONFLICT (message_id) DO NOTHING;",
+        "options": {
+          "queryReplacement": "={{ [\n  String($('When Executed by Another Workflow').first().json.message_id).trim(),\n  String($('When Executed by Another Workflow').first().json.telefono).trim()\n] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1872,
+        -2064
+      ],
+      "id": "089ff953-1138-4ecf-aaaa-c3b67f7498b3",
+      "name": "PG - Marcar Mensaje Procesado",
+      "credentials": {
+        "postgres": {
+          "id": "ql5t41HTYt1fL3Ou",
+          "name": "PGSQL - GISDATA HGPT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE \"geo.tungurahua.vias\".bot_sesiones_whatsapp\nSET\n  tipo_reporte_id = $1,\n  tipo_reporte_nombre = $2,\n  estado = 'esperando_ubicacion',\n  ultimo_message_id = $3,\n  updated_at = NOW()\nWHERE telefono = $4;",
+        "options": {
+          "queryReplacement": "={{ [\n  $('Resolver Accion').first().json.tipo_reporte_id,\n  $('Resolver Accion').first().json.tipo_reporte_nombre,\n  String($('When Executed by Another Workflow').first().json.message_id).trim(),\n  String($('When Executed by Another Workflow').first().json.telefono).trim()\n] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2080,
+        -1808
+      ],
+      "id": "88f6b3cc-05a7-4f15-8e3d-92a9f85ee16b",
+      "name": "PG - Guardar Tipo",
+      "credentials": {
+        "postgres": {
+          "id": "ql5t41HTYt1fL3Ou",
+          "name": "PGSQL - GISDATA HGPT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO \"geo.tungurahua.vias\".bot_mensajes_procesados (\n  message_id,\n  telefono,\n  created_at\n)\nVALUES (\n  $1,\n  $2,\n  NOW()\n)\nON CONFLICT (message_id) DO NOTHING;",
+        "options": {
+          "queryReplacement": "={{ [\n  $node[\"When Executed by Another Workflow\"].json[\"message_id\"],\n  $node[\"When Executed by Another Workflow\"].json[\"telefono\"]\n] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2288,
+        -1808
+      ],
+      "id": "19a2e7dc-4d8d-4ea0-815f-4f76dc270afc",
+      "name": "PG - Marcar Mensaje Procesado1",
+      "credentials": {
+        "postgres": {
+          "id": "ql5t41HTYt1fL3Ou",
+          "name": "PGSQL - GISDATA HGPT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const telefonoRaw = $json.telefono;\nconst messageIdRaw = $json.message_id;\n\nconst telefono = Array.isArray(telefonoRaw)\n  ? String(telefonoRaw[0] ?? '').trim()\n  : String(telefonoRaw ?? '').trim();\n\nconst message_id = Array.isArray(messageIdRaw)\n  ? String(messageIdRaw[0] ?? '').trim()\n  : String(messageIdRaw ?? '').trim();\n\nreturn [\n  {\n    json: {\n      ...$json,\n      telefono,\n      message_id,\n      base_url:'http://one_dev.tungurahua.gob.ec/vias/api'\n      //base_url:'http://172.16.3.44:8000/api'\n      \n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -336,
+        -80
+      ],
+      "id": "f87f73a4-d2ba-46b7-9a5c-5e2f8d5bb0a8",
+      "name": "Code - Normalizar Entrada"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Code - Normalizar Entrada').first().json.base_url}}/incidentes/match-road",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"latitud\": {{ $('Code - Normalizar Entrada').first().json.latitud }},\n  \"longitud\": {{ $('Code - Normalizar Entrada').first().json.longitud }}\n}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1968,
+        -1232
+      ],
+      "id": "04e35548-1a65-4f11-8b0c-b67d86064597",
+      "name": "HTTP - Match Road",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "rLROgq5peSfDOJqd",
+          "name": "Header Auth account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE \"geo.tungurahua.vias\".bot_sesiones_whatsapp\nSET\n  latitud = $1,\n  longitud = $2,\n  via_json = CASE\n    WHEN $3 IS NULL OR $3 = '' THEN NULL\n    ELSE CAST($3 AS jsonb)\n  END,\n   jurisdiccion = $4,\n  responsable = $5,\n  criterio_jurisdiccion = $6,\n  jurisdiccion_json = CASE\n    WHEN $7 IS NULL OR $7 = '' THEN NULL\n    ELSE CAST($7 AS jsonb)\n  END,\n  estado = 'esperando_descripcion',\n  ultimo_message_id = $8,\n  updated_at = NOW()\nWHERE telefono = $9;",
+        "options": {
+          "queryReplacement": "={{ [\n  $('Code - Normalizar Entrada').first().json.latitud,\n  $('Code - Normalizar Entrada').first().json.longitud,\n  JSON.stringify($('HTTP - Match Road').first().json.data ?? null),\n  $('POST - Jurisdiccion').first().json.data?.jurisdiccion ?? null,\n  $('POST - Jurisdiccion').first().json.data?.responsable ?? null,\n  $('POST - Jurisdiccion').first().json.data?.criterio ?? null,\n  JSON.stringify($('POST - Jurisdiccion').first().json.data ?? null),\n  String($('Code - Normalizar Entrada').first().json.message_id).trim(),\n  String($('Code - Normalizar Entrada').first().json.telefono).trim()\n] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2160,
+        -1232
+      ],
+      "id": "4c59ea4f-f584-41e8-b715-28ab4c7ce215",
+      "name": "PG - Guardar Ubicacion y Via",
+      "credentials": {
+        "postgres": {
+          "id": "ql5t41HTYt1fL3Ou",
+          "name": "PGSQL - GISDATA HGPT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO \"geo.tungurahua.vias\".bot_mensajes_procesados (\n  message_id,\n  telefono,\n  created_at\n)\nVALUES (\n  $1,\n  $2,\n  NOW()\n)\nON CONFLICT (message_id) DO NOTHING;",
+        "options": {
+          "queryReplacement": "={{ [\n  $node[\"When Executed by Another Workflow\"].json[\"message_id\"],\n  $node[\"When Executed by Another Workflow\"].json[\"telefono\"]\n] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2352,
+        -1232
+      ],
+      "id": "e70785b2-eb77-40e6-9da7-ee8c74d027c2",
+      "name": "PG - Marcar Mensaje Procesado2",
+      "credentials": {
+        "postgres": {
+          "id": "ql5t41HTYt1fL3Ou",
+          "name": "PGSQL - GISDATA HGPT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE \"geo.tungurahua.vias\".bot_sesiones_whatsapp\nSET\n  descripcion = $1,\n  estado = 'esperando_foto',\n  ultimo_message_id = $2,\n  updated_at = NOW()\nWHERE telefono = $3;",
+        "options": {
+          "queryReplacement": "={{ [   String($('Code - Normalizar Entrada').first().json.mensaje_texto).trim(),   String($('Code - Normalizar Entrada').first().json.message_id).trim(),   String($('Code - Normalizar Entrada').first().json.telefono).trim() ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1472,
+        -608
+      ],
+      "id": "8a995b47-a0b9-4bb0-8075-979234063c2f",
+      "name": "PG - Guardar Descripcion",
+      "credentials": {
+        "postgres": {
+          "id": "ql5t41HTYt1fL3Ou",
+          "name": "PGSQL - GISDATA HGPT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO \"geo.tungurahua.vias\".bot_mensajes_procesados (\n  message_id,\n  telefono,\n  created_at\n)\nVALUES (\n  $1,\n  $2,\n  NOW()\n)\nON CONFLICT (message_id) DO NOTHING;",
+        "options": {
+          "queryReplacement": "={{ [\n  $node[\"When Executed by Another Workflow\"].json[\"message_id\"],\n  $node[\"When Executed by Another Workflow\"].json[\"telefono\"]\n] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1664,
+        -608
+      ],
+      "id": "9232352b-96e2-4129-a8bf-50443ada180f",
+      "name": "PG - Marcar Mensaje Procesado3",
+      "credentials": {
+        "postgres": {
+          "id": "ql5t41HTYt1fL3Ou",
+          "name": "PGSQL - GISDATA HGPT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE \"geo.tungurahua.vias\".bot_sesiones_whatsapp\nSET\n  nombre = $1,\n  estado = 'esperando_cedula',\n  ultimo_message_id = $2,\n  updated_at = NOW()\nWHERE telefono = $3;",
+        "options": {
+          "queryReplacement": "={{ [\n  String($('Code - Normalizar Entrada').first().json.mensaje_texto).trim(),\n  String($('Code - Normalizar Entrada').first().json.message_id).trim(),\n  String($('Code - Normalizar Entrada').first().json.telefono).trim()\n] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1472,
+        0
+      ],
+      "id": "8778f229-d731-43f3-b623-752b8e96dcab",
+      "name": "PG - Guardar Nombre",
+      "credentials": {
+        "postgres": {
+          "id": "ql5t41HTYt1fL3Ou",
+          "name": "PGSQL - GISDATA HGPT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO \"geo.tungurahua.vias\".bot_mensajes_procesados (\n  message_id,\n  telefono,\n  created_at\n)\nVALUES (\n  $1,\n  $2,\n  NOW()\n)\nON CONFLICT (message_id) DO NOTHING;",
+        "options": {
+          "queryReplacement": "={{ [\n  $node[\"When Executed by Another Workflow\"].json[\"message_id\"],\n  $node[\"When Executed by Another Workflow\"].json[\"telefono\"]\n] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1680,
+        0
+      ],
+      "id": "11350e13-efd2-4a6b-ad82-483e6c016b39",
+      "name": "PG - Marcar Mensaje Procesado4",
+      "credentials": {
+        "postgres": {
+          "id": "ql5t41HTYt1fL3Ou",
+          "name": "PGSQL - GISDATA HGPT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE \"geo.tungurahua.vias\".bot_sesiones_whatsapp\nSET\n  cedula = $1,\n  ultimo_message_id = $2,\n  updated_at = NOW()\nWHERE telefono = $3;",
+        "options": {
+          "queryReplacement": "={{ [\n  String($('Code - Normalizar Entrada').first().json.mensaje_texto).trim(),\n  String($('Code - Normalizar Entrada').first().json.message_id).trim(),\n  String($('Code - Normalizar Entrada').first().json.telefono).trim()\n] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1472,
+        208
+      ],
+      "id": "358905cf-5745-4996-80ac-71e1ecf78a89",
+      "name": "PG - Guardar Cedula",
+      "credentials": {
+        "postgres": {
+          "id": "ql5t41HTYt1fL3Ou",
+          "name": "PGSQL - GISDATA HGPT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Code - Normalizar Entrada').first().json.base_url}}/incidentes/check-duplicates",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"latitud\": {{ $('PG - Buscar Sesion').first().json.sesion.latitud ?? $('Unir Evento y Sesion').first().json.sesion.latitud }},\n  \"longitud\": {{ $('PG - Buscar Sesion').first().json.sesion.longitud ?? $('Unir Evento y Sesion').first().json.sesion.longitud }},\n  \"tipo_reporte_id\": {{ $('Unir Evento y Sesion').first().json.sesion.tipo_reporte_id }}\n}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1680,
+        224
+      ],
+      "id": "68660ce3-d99e-49aa-9ee0-eabedcb4134d",
+      "name": "POST - Check Duplicates",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "rLROgq5peSfDOJqd",
+          "name": "Header Auth account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO \"geo.tungurahua.vias\".bot_mensajes_procesados (\n  message_id,\n  telefono,\n  created_at\n)\nVALUES (\n  $1,\n  $2,\n  NOW()\n)\nON CONFLICT (message_id) DO NOTHING;",
+        "options": {
+          "queryReplacement": "={{ [\n  $node[\"When Executed by Another Workflow\"].json[\"message_id\"],\n  $node[\"When Executed by Another Workflow\"].json[\"telefono\"]\n] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2080,
+        224
+      ],
+      "id": "57089cff-3480-469c-88ee-36d7b2e23a44",
+      "name": "PG - Marcar Mensaje Procesado5",
+      "credentials": {
+        "postgres": {
+          "id": "ql5t41HTYt1fL3Ou",
+          "name": "PGSQL - GISDATA HGPT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE \"geo.tungurahua.vias\".bot_sesiones_whatsapp\nSET\n  duplicados_json = CASE\n    WHEN $1 IS NULL OR $1 = '' THEN NULL\n    ELSE CAST($1 AS jsonb)\n  END,\n  estado = 'esperando_confirmacion',\n  updated_at = NOW()\nWHERE telefono = $2;",
+        "options": {
+          "queryReplacement": "={{ [\n  JSON.stringify($('POST - Check Duplicates').first().json ?? null),\n  String($('Code - Normalizar Entrada').first().json.telefono).trim()\n] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1888,
+        224
+      ],
+      "id": "689219d1-b644-40cf-a3f1-e35eb6ddc022",
+      "name": "PG - Guardar Duplicados",
+      "credentials": {
+        "postgres": {
+          "id": "ql5t41HTYt1fL3Ou",
+          "name": "PGSQL - GISDATA HGPT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Code - Normalizar Entrada').first().json.base_url}}/incidentes",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"canal\": \"whatsapp\",\n  \"telefono\": \"{{ $('Code - Normalizar Entrada').first().json.telefono }}\",\n  \"cedula\": \"{{ $('Unir Evento y Sesion').first().json.sesion.cedula }}\",\n  \"nombre\": \"{{ $('Unir Evento y Sesion').first().json.sesion.nombre }}\",\n  \"tipo_reporte_id\": {{ $('Unir Evento y Sesion').first().json.sesion.tipo_reporte_id }},\n  \"descripcion\": \"{{ $('Unir Evento y Sesion').first().json.sesion.descripcion }}\",\n  \"fecha_reporte\": \"{{ $now.setZone('America/Guayaquil').toFormat('yyyy-MM-dd HH:mm:ss') }}\",\n  \"latitud\": {{ $('Unir Evento y Sesion').first().json.sesion.latitud }},\n  \"longitud\": {{ $('Unir Evento y Sesion').first().json.sesion.longitud }},\n  \"precision_ubicacion\": 0.00,\n  \"fuente_mensaje\": \"evolution\",\n  \"external_message_id\": \"{{ $('Code - Normalizar Entrada').first().json.message_id }}\"\n}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1456,
+        528
+      ],
+      "id": "a1a13ca6-e6fb-4f0a-b564-113a57347aa1",
+      "name": "POST - Crear Reporte",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "rLROgq5peSfDOJqd",
+          "name": "Header Auth account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE \"geo.tungurahua.vias\".bot_sesiones_whatsapp\nSET\n  estado = 'idle',\n  tipo_reporte_id = NULL,\n  tipo_reporte_nombre = NULL,\n  latitud = NULL,\n  longitud = NULL,\n  via_json = NULL,\n  descripcion = NULL,\n  media_url = NULL,\n  mime_type = NULL,\n  thumbnail_base64 = NULL,\n  thumbnail_data_uri = NULL,\n  direct_path = NULL,\n  media_key_json = NULL,\n  nombre = NULL,\n  cedula = NULL,\n  duplicados_json = NULL,\n  ultimo_error_registro = NULL,\n  updated_at = NOW()\nWHERE telefono = $1;",
+        "options": {
+          "queryReplacement": "={{ [ String($('Code - Normalizar Entrada').first().json.telefono).trim() ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        3072,
+        608
+      ],
+      "id": "6d5cf39a-2b9b-4658-8e05-608c617e13ba",
+      "name": "PG - Reset Sesion",
+      "credentials": {
+        "postgres": {
+          "id": "ql5t41HTYt1fL3Ou",
+          "name": "PGSQL - GISDATA HGPT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO \"geo.tungurahua.vias\".bot_mensajes_procesados (\n  message_id,\n  telefono,\n  created_at\n)\nVALUES (\n  $1,\n  $2,\n  NOW()\n)\nON CONFLICT (message_id) DO NOTHING;",
+        "options": {
+          "queryReplacement": "={{ [\n  $node[\"When Executed by Another Workflow\"].json[\"message_id\"],\n  $node[\"When Executed by Another Workflow\"].json[\"telefono\"]\n] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        3312,
+        608
+      ],
+      "id": "f1a2ed3f-38ce-4394-8f24-5da1cbf77e4a",
+      "name": "PG - Marcar Mensaje Procesado6",
+      "credentials": {
+        "postgres": {
+          "id": "ql5t41HTYt1fL3Ou",
+          "name": "PGSQL - GISDATA HGPT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE \"geo.tungurahua.vias\".bot_sesiones_whatsapp\nSET\n  estado = 'idle',\n  tipo_reporte_id = NULL,\n  tipo_reporte_nombre = NULL,\n  latitud = NULL,\n  longitud = NULL,\n  via_json = NULL,\n  descripcion = NULL,\n  media_url = NULL,\n  mime_type = NULL,\n  nombre = NULL,\n  cedula = NULL,\n  duplicados_json = NULL,\n  ultimo_message_id = NULL,\n  updated_at = NOW()\nWHERE telefono = $1;",
+        "options": {
+          "queryReplacement": "={{ [ String($('Code - Normalizar Entrada').first().json.telefono).trim() ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1424,
+        944
+      ],
+      "id": "5998a885-9d9f-4532-83af-9ad3af6e0db5",
+      "name": "PG - Reset Sesion Cancelar",
+      "credentials": {
+        "postgres": {
+          "id": "ql5t41HTYt1fL3Ou",
+          "name": "PGSQL - GISDATA HGPT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "oqdNUMA0aBMpYltQ",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/oqdNUMA0aBMpYltQ",
+          "cachedResultName": "WA-01 Enviar Texto"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "telefono": "={{ $('Code - Normalizar Entrada').first().json.telefono }}",
+            "mensaje": "={{ $json.reply_text || 'Gracias. Ahora indique su número de cédula de 10 dígitos.' }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "telefono",
+              "displayName": "telefono",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "mensaje",
+              "displayName": "mensaje",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        2400,
+        0
+      ],
+      "id": "33e4c6c5-7b3e-4d80-990f-8e25da02f91b",
+      "name": "WA - Registrar Nombre"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "oqdNUMA0aBMpYltQ",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/oqdNUMA0aBMpYltQ",
+          "cachedResultName": "WA-01 Enviar Texto"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "telefono": "={{ $('Code - Normalizar Entrada').first().json.telefono }}",
+            "mensaje": "={{ $('Code - Armar Resumen Confirmacion').first().json.mensaje }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "telefono",
+              "displayName": "telefono",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "mensaje",
+              "displayName": "mensaje",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        2512,
+        224
+      ],
+      "id": "43529bb2-5fef-4533-a241-3df452ff0ab8",
+      "name": "WA - Registrar Cedula"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "oqdNUMA0aBMpYltQ",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/oqdNUMA0aBMpYltQ",
+          "cachedResultName": "WA-01 Enviar Texto"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "telefono": "={{ $('Code - Normalizar Entrada').first().json.telefono }}",
+            "mensaje": "=Su reporte fue registrado correctamente.\n\nCódigo: {{ $('POST - Crear Reporte').first().json.data?.reporte?.codigo ?? '' }}\nEstado: pendiente de validación\n\nGracias por su colaboración."
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "telefono",
+              "displayName": "telefono",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "mensaje",
+              "displayName": "mensaje",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        3552,
+        608
+      ],
+      "id": "02352eea-9361-41f2-a6b0-d93e9e834fb2",
+      "name": "WA - Confirmar"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "oqdNUMA0aBMpYltQ",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/oqdNUMA0aBMpYltQ",
+          "cachedResultName": "WA-01 Enviar Texto"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "telefono": "={{ $('Code - Normalizar Entrada').first().json.telefono }}",
+            "mensaje": "=Se canceló el registro del incidente.\nCuando desee iniciar uno nuevo, escriba: reportar incidente"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "telefono",
+              "displayName": "telefono",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "mensaje",
+              "displayName": "mensaje",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        1872,
+        960
+      ],
+      "id": "806233d7-7442-427c-a3d7-40b4848d98fa",
+      "name": "WA - Cancelar"
+    },
+    {
+      "parameters": {
+        "jsCode": "const sesion = $('Unir Evento y Sesion').first().json.sesion ?? {};\nconst entrada = $('Code - Normalizar Entrada').first().json ?? {};\nconst duplicados = $('POST - Check Duplicates').first().json ?? {};\n\nconst cedula = String(entrada.mensaje_texto ?? '').trim();\nconst tipo = sesion.tipo_reporte_nombre ?? 'No definido';\nconst descripcion = sesion.descripcion ?? 'No definida';\nconst nombre = sesion.nombre ?? 'No definido';\nconst latitud = sesion.latitud ?? 'N/D';\nconst longitud = sesion.longitud ?? 'N/D';\nconst tieneFoto = !!(sesion.thumbnail_base64 || sesion.media_url);\n\nconst jurisdiccionInfo = sesion.jurisdiccion_json ?? {};\nconst jurisdiccion = sesion.jurisdiccion ?? jurisdiccionInfo.jurisdiccion ?? 'No definida';\nconst responsable = sesion.responsable ?? jurisdiccionInfo.responsable ?? 'No definido';\nconst criterio = sesion.criterio_jurisdiccion ?? jurisdiccionInfo.criterio ?? 'No definido';\n\nconst via = sesion.via_json ?? {};\nconst viaNombre =\n  via?.nombre ||\n  via?.data?.nombre ||\n  'No se encontró una vía relacionada';\n\nconst relacion =\n  via?.relacion ||\n  via?.data?.relacion ||\n  'sin_relacion';\n\nlet mensajeDuplicados = 'No se encontraron reportes similares cercanos.';\n\nif (duplicados?.data || duplicados?.success !== undefined) {\n  const data = duplicados.data ?? duplicados;\n\n  if (Array.isArray(data?.coincidencias) && data.coincidencias.length > 0) {\n    mensajeDuplicados = `Se encontraron ${data.coincidencias.length} reporte(s) similar(es) cercano(s).`;\n  } else if (data?.clasificacion && data.clasificacion !== 'nuevo') {\n    mensajeDuplicados = `Clasificación de duplicado: ${data.clasificacion}.`;\n  }\n}\n\nconst mensaje = `Resumen del reporte\n\nTipo: ${tipo}\nDescripción: ${descripcion}\nReportante: ${nombre}\nCédula: ${cedula}\nUbicación: ${latitud}, ${longitud}\nVía relacionada: ${viaNombre}\nRelación con la vía: ${relacion}\nDuplicados cercanos: ${mensajeDuplicados}\nJurisdicción: ${jurisdiccion}\nResponsable: ${responsable}\nCriterio: ${criterio}\nEvidencia fotográfica: ${tieneFoto ? 'Sí' : 'No'}\n\nResponda SI para confirmar o NO para cancelar.`;\n\nreturn [\n  {\n    json: {\n      telefono: entrada.telefono,\n      mensaje,\n      tipo,\n      descripcion,\n      nombre,\n      cedula,\n      latitud,\n      longitud,\n      via_nombre: viaNombre,\n      relacion,\n      mensaje_duplicados: mensajeDuplicados,\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2288,
+        224
+      ],
+      "id": "6cd3b9a4-98f0-418d-bec2-359e7d751251",
+      "name": "Code - Armar Resumen Confirmacion"
+    },
+    {
+      "parameters": {
+        "jsCode": "const telefono = $('Code - Normalizar Entrada').first().json.telefono;\nconst estado = $('Resolver Accion').first().json.estado_actual ?? 'idle';\n\nlet mensaje = 'No pude interpretar su mensaje. Intente nuevamente.';\n\nif (estado === 'idle') {\n  mensaje = `No pude interpretar su mensaje.\n\nPara iniciar un nuevo reporte, escriba:\nreporte vial`;\n} else if (estado === 'esperando_tipo') {\n  mensaje = `Por favor responda con el número o nombre del tipo de incidente.\n\nOpciones:\n1. Deslizamiento\n2. Bloqueo\n3. Bache o daño severo\n4. Socavón o hundimiento\n5. Daño en drenaje\n6. Daño en puente o paso\n7. Señalización dañada\n8. Otro`;\n} else if (estado === 'esperando_ubicacion') {\n  mensaje = `Por favor comparta la ubicación del incidente desde WhatsApp.\n\nUse la opción de adjuntar ubicación o ubicación en tiempo real.`;\n} else if (estado === 'esperando_descripcion') {\n  mensaje = `Por favor describa brevemente el incidente.\n\nEjemplo:\nVía cerrada por derrumbe\no\nExiste un bache grande en la calzada`;\n} else if (estado === 'esperando_nombre') {\n  mensaje = `Por favor indique su nombre completo.`;\n} else if (estado === 'esperando_cedula') {\n  mensaje = `Por favor ingrese una cédula válida de 10 dígitos.`;\n} else if (estado === 'esperando_confirmacion') {\n  mensaje = `Responda SI para confirmar o NO para cancelar.`;\n}\n\nreturn [\n  {\n    json: {\n      telefono,\n      estado_actual: estado,\n      mensaje,\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1312,
+        1184
+      ],
+      "id": "804dab69-4315-48cb-b546-08bff8b0e628",
+      "name": "Code - Mensaje Fallback"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "oqdNUMA0aBMpYltQ",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/oqdNUMA0aBMpYltQ",
+          "cachedResultName": "WA-01 Enviar Texto"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "telefono": "={{ $('Code - Mensaje Fallback').first().json.telefono }}",
+            "mensaje": "={{ $('Code - Mensaje Fallback').first().json.mensaje }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "telefono",
+              "displayName": "telefono",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "mensaje",
+              "displayName": "mensaje",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        1904,
+        1200
+      ],
+      "id": "4dcc5fe7-e227-4891-82b2-9ece8331719e",
+      "name": "WA - Mensaje Fallback"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "2b8abc10-8e02-49e2-bf81-9f8df084b861",
+              "leftValue": "={{ $('POST - Crear Reporte').first().json.success === true && !!$('POST - Crear Reporte').first().json.data?.reporte?.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1680,
+        528
+      ],
+      "id": "09c66d64-b775-4c74-895b-edc604a6d7fb",
+      "name": "IF - Reporte Creado Ok"
+    },
+    {
+      "parameters": {
+        "jsCode": "const respuesta = $('POST - Crear Reporte').first().json ?? {};\nconst telefono = $('Code - Normalizar Entrada').first().json.telefono;\n\nlet detalle = respuesta.message ?? 'No se pudo registrar el reporte.';\n\nif (respuesta.errors && typeof respuesta.errors === 'object') {\n  const primerCampo = Object.keys(respuesta.errors)[0];\n  if (\n    primerCampo &&\n    Array.isArray(respuesta.errors[primerCampo]) &&\n    respuesta.errors[primerCampo].length > 0\n  ) {\n    detalle = respuesta.errors[primerCampo][0];\n  }\n}\n\nconst mensaje = `No se pudo registrar su reporte.\n\nDetalle: ${detalle}\n\nPuede responder SI para reintentar o NO para cancelar.`;\n\nreturn [\n  {\n    json: {\n      telefono,\n      detalle_error: detalle,\n      mensaje,\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        752
+      ],
+      "id": "17b81e6e-cf78-45aa-9f8c-2ad0853c3441",
+      "name": "Code - Armar Error Registro"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE \"geo.tungurahua.vias\".bot_sesiones_whatsapp\nSET\n  estado = 'esperando_confirmacion',\n  ultimo_error_registro = $1,\n  intentos_registro = COALESCE(intentos_registro, 0) + 1,\n  updated_at = NOW()\nWHERE telefono = $2;",
+        "options": {
+          "queryReplacement": "={{ [\n  $('Code - Armar Error Registro').first().json.detalle_error,\n  String($('Code - Normalizar Entrada').first().json.telefono).trim()\n] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2144,
+        752
+      ],
+      "id": "e42b91ff-136e-4dc1-931f-1d8ed297cb4b",
+      "name": "PG - Guardar Error Registro",
+      "credentials": {
+        "postgres": {
+          "id": "ql5t41HTYt1fL3Ou",
+          "name": "PGSQL - GISDATA HGPT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "oqdNUMA0aBMpYltQ",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/oqdNUMA0aBMpYltQ",
+          "cachedResultName": "WA-01 Enviar Texto"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "telefono": "={{ $('Code - Armar Error Registro').first().json.telefono }}",
+            "mensaje": "={{ $('Code - Armar Error Registro').first().json.mensaje }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "telefono",
+              "displayName": "telefono",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "mensaje",
+              "displayName": "mensaje",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        2384,
+        752
+      ],
+      "id": "fead0ea9-52b5-4f53-8798-a8c1f6f9642d",
+      "name": "WA - Confirmar1"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO \"geo.tungurahua.vias\".bot_mensajes_procesados (\n  message_id,\n  telefono,\n  created_at\n)\nVALUES (\n  $1,\n  $2,\n  NOW()\n)\nON CONFLICT (message_id) DO NOTHING;",
+        "options": {
+          "queryReplacement": "={{ [\n  String($('Code - Normalizar Entrada').first().json.message_id).trim(),\n  String($('Code - Normalizar Entrada').first().json.telefono).trim()\n] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1568,
+        1184
+      ],
+      "id": "cc0b61c5-8dbe-48f8-9417-7cda31922aad",
+      "name": "PG - Marcar Mensaje Procesado7",
+      "credentials": {
+        "postgres": {
+          "id": "ql5t41HTYt1fL3Ou",
+          "name": "PGSQL - GISDATA HGPT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json['base_url'] }}/vias/jurisdiccion",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n\"latitud\": {{ $json['latitud'] }},\n\"longitud\": {{ $json['longitud'] }}\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1472,
+        -928
+      ],
+      "id": "46c18495-f4ea-4614-aa2c-a1a6b82f5cc6",
+      "name": "POST - Jurisdiccion"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('POST - Jurisdiccion').first().json.data?.jurisdiccion }}",
+                    "rightValue": "rural",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "adf7bae7-b40e-4cbb-b559-4da90a47ec95"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "rural"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "013acf3b-7af7-4c5b-9001-f96f5383c29c",
+                    "leftValue": "={{ $('POST - Jurisdiccion').first().json.data?.jurisdiccion }}",
+                    "rightValue": "urbano",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "urbano"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "2332d444-1f50-4738-91f1-b56a69587594",
+                    "leftValue": "={{ $('POST - Jurisdiccion').first().json.data?.jurisdiccion }}",
+                    "rightValue": "sin_determinar",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "sin_determinar"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        1680,
+        -976
+      ],
+      "id": "544a0b42-006b-48a9-ba7d-3078b3933f9e",
+      "name": "Switch - Jurisdiccion"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE \"geo.tungurahua.vias\".bot_sesiones_whatsapp\nSET\n  latitud = $1,\n  longitud = $2,\n  jurisdiccion = $3,\n  responsable = $4,\n  criterio_jurisdiccion = $5,\n  jurisdiccion_json = CASE\n    WHEN $6 IS NULL OR $6 = '' THEN NULL\n    ELSE CAST($6 AS jsonb)\n  END,\n  updated_at = NOW()\nWHERE telefono = $7;",
+        "options": {
+          "queryReplacement": "={{ [\n  $('Code - Normalizar Entrada').first().json.latitud,\n  $('Code - Normalizar Entrada').first().json.longitud,\n    $('POST - Jurisdiccion').first().json.data?.jurisdiccion ?? null,\n  $('POST - Jurisdiccion').first().json.data?.responsable ?? null,\n  $('POST - Jurisdiccion').first().json.data?.criterio ?? null,\n  JSON.stringify($('POST - Jurisdiccion').first().json.data ?? null),\n  String($('Code - Normalizar Entrada').first().json.telefono).trim()\n] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1968,
+        -1024
+      ],
+      "id": "861b7bfb-c460-4878-8a94-6de0d0a5d53a",
+      "name": "PG - Guardar Jurisdiccion",
+      "credentials": {
+        "postgres": {
+          "id": "ql5t41HTYt1fL3Ou",
+          "name": "PGSQL - GISDATA HGPT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "oqdNUMA0aBMpYltQ",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/oqdNUMA0aBMpYltQ",
+          "cachedResultName": "WA-01 Enviar Texto"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "telefono": "={{ $('Code - Normalizar Entrada').first().json.telefono }}",
+            "mensaje": "=La ubicación reportada corresponde a jurisdicción urbana y se encuentra fuera de la cobertura de atención vial del HGPT.\n\nResponsable sugerido: Municipio de Ambato.\n\nGracias por su reporte."
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "telefono",
+              "displayName": "telefono",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "mensaje",
+              "displayName": "mensaje",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        2160,
+        -1024
+      ],
+      "id": "3cff0b0b-bb42-46c8-85be-88e5c8606ada",
+      "name": "WA - Fuera Cobertura Municipio"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "oqdNUMA0aBMpYltQ",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/oqdNUMA0aBMpYltQ",
+          "cachedResultName": "WA-01 Enviar Texto"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "telefono": "={{ $('Code - Normalizar Entrada').first().json.telefono }}",
+            "mensaje": "=No se pudo determinar que el punto reportado pertenezca a la cobertura vial atendida por el HGPT.\n\nPor favor verifique la ubicación enviada o comuníquese con la entidad competente.\n\nGracias por su reporte."
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "telefono",
+              "displayName": "telefono",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "mensaje",
+              "displayName": "mensaje",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        1968,
+        -816
+      ],
+      "id": "354db49d-94c2-415f-bc26-3beffa6744b8",
+      "name": "WA - Sin Determinar Cobertura"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "oqdNUMA0aBMpYltQ",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/oqdNUMA0aBMpYltQ",
+          "cachedResultName": "WA-01 Enviar Texto"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "telefono": "={{ $('Code - Normalizar Entrada').first().json.telefono }}",
+            "mensaje": "={{ $json.reply_text || 'Por favor envía una foto del incidente para continuar. Si no deseas adjuntarla, responde: OMITIR.' }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "telefono",
+              "displayName": "telefono",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "mensaje",
+              "displayName": "mensaje",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        2400,
+        -608
+      ],
+      "id": "c654c685-5966-449d-aa4a-653f3a034bcf",
+      "name": "WA - Pedir Foto"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE \"geo.tungurahua.vias\".bot_sesiones_whatsapp\nSET\n  media_url = $1,\n  mime_type = $2,\n  thumbnail_base64 = $3,\n  thumbnail_data_uri = $4,\n  direct_path = $5,\n  media_key_json = CASE\n    WHEN $6 IS NULL OR $6 = '' THEN NULL\n    ELSE CAST($6 AS jsonb)\n  END,\n  estado = 'esperando_nombre',\n  ultimo_message_id = $7,\n  updated_at = NOW()\nWHERE telefono = $8;",
+        "options": {
+          "queryReplacement": "={{ [\n  $('Code - Normalizar Entrada').first().json.media_url ?? null,\n  $('Code - Normalizar Entrada').first().json.mime_type ?? null,\n  $('Code - Normalizar Entrada').first().json.thumbnail_base64 ?? null,\n  $('Code - Normalizar Entrada').first().json.thumbnail_data_uri ?? null,\n  $('Code - Normalizar Entrada').first().json.direct_path ?? null,\n  JSON.stringify($('Code - Normalizar Entrada').first().json.media_key_json ?? null),\n  String($('Code - Normalizar Entrada').first().json.message_id).trim(),\n  String($('Code - Normalizar Entrada').first().json.telefono).trim()\n] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1472,
+        -384
+      ],
+      "id": "60ddeb97-b451-4011-a111-210723a1a379",
+      "name": "PG - Guardar Foto",
+      "credentials": {
+        "postgres": {
+          "id": "ql5t41HTYt1fL3Ou",
+          "name": "PGSQL - GISDATA HGPT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO \"geo.tungurahua.vias\".bot_mensajes_procesados (\n  message_id,\n  telefono,\n  created_at\n)\nVALUES (\n  $1,\n  $2,\n  NOW()\n)\nON CONFLICT (message_id) DO NOTHING;",
+        "options": {
+          "queryReplacement": "={{ [\n  $node[\"When Executed by Another Workflow\"].json[\"message_id\"],\n  $node[\"When Executed by Another Workflow\"].json[\"telefono\"]\n] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1680,
+        -384
+      ],
+      "id": "3609719e-234a-4e9d-a6cf-c5fc98de310f",
+      "name": "PG - Marcar Mensaje Procesado8",
+      "credentials": {
+        "postgres": {
+          "id": "ql5t41HTYt1fL3Ou",
+          "name": "PGSQL - GISDATA HGPT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "oqdNUMA0aBMpYltQ",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/oqdNUMA0aBMpYltQ",
+          "cachedResultName": "WA-01 Enviar Texto"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "telefono": "={{ $('Code - Normalizar Entrada').first().json.telefono }}",
+            "mensaje": "={{ $json.reply_text || 'Foto recibida. Ahora indique su nombre completo.' }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "telefono",
+              "displayName": "telefono",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "mensaje",
+              "displayName": "mensaje",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        2400,
+        -384
+      ],
+      "id": "edc08ed9-2211-4d36-b266-a8b5baab6160",
+      "name": "WA - Pedir Nombre"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE \"geo.tungurahua.vias\".bot_sesiones_whatsapp\nSET\n  media_url = NULL,\n  mime_type = NULL,\n  estado = 'esperando_nombre',\n  ultimo_message_id = $1,\n  updated_at = NOW()\nWHERE telefono = $2;",
+        "options": {
+          "queryReplacement": "={{ [\n  String($('Code - Normalizar Entrada').first().json.message_id).trim(),\n  String($('Code - Normalizar Entrada').first().json.telefono).trim()\n] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1472,
+        -192
+      ],
+      "id": "6fb2537a-7a7d-4956-994e-535486e3c3e5",
+      "name": "PG - Omitir Foto",
+      "credentials": {
+        "postgres": {
+          "id": "ql5t41HTYt1fL3Ou",
+          "name": "PGSQL - GISDATA HGPT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO \"geo.tungurahua.vias\".bot_mensajes_procesados (\n  message_id,\n  telefono,\n  created_at\n)\nVALUES (\n  $1,\n  $2,\n  NOW()\n)\nON CONFLICT (message_id) DO NOTHING;",
+        "options": {
+          "queryReplacement": "={{ [\n  $node[\"When Executed by Another Workflow\"].json[\"message_id\"],\n  $node[\"When Executed by Another Workflow\"].json[\"telefono\"]\n] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1680,
+        -192
+      ],
+      "id": "ce6c0609-1fba-402b-9a62-20b746a1cb0e",
+      "name": "PG - Marcar Mensaje Procesado9",
+      "credentials": {
+        "postgres": {
+          "id": "ql5t41HTYt1fL3Ou",
+          "name": "PGSQL - GISDATA HGPT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "oqdNUMA0aBMpYltQ",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/oqdNUMA0aBMpYltQ",
+          "cachedResultName": "WA-01 Enviar Texto"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "telefono": "={{ $('Code - Normalizar Entrada').first().json.telefono }}",
+            "mensaje": "={{ $json.reply_text || 'Entendido. Ahora indique su nombre completo.' }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "telefono",
+              "displayName": "telefono",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "mensaje",
+              "displayName": "mensaje",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        2400,
+        -192
+      ],
+      "id": "a332ade0-5cc9-4c43-a7fa-f89193a36b48",
+      "name": "WA - Pedir Nombre1"
+    },
+    {
+      "parameters": {
+        "jsCode": "const sesion = $('Unir Evento y Sesion').first().json.sesion ?? {};\nconst respuesta = $('POST - Crear Reporte').first().json ?? {};\nconst reporte = respuesta.data?.reporte ?? {};\nconst viaInfo = respuesta.data?.via_info ?? {};\nconst duplicados = respuesta.data?.duplicados ?? {};\n\nconst telefonoResponsable = '593983706086'; // # de responsable\n\nconst codigo = reporte.codigo ?? 'N/D';\nconst tipo = sesion.tipo_reporte_nombre ?? 'No definido';\nconst descripcion = sesion.descripcion ?? 'No definida';\nconst nombre = sesion.nombre ?? 'No definido';\nconst cedula = sesion.cedula ?? 'No definida';\nconst latitud = sesion.latitud ?? 'N/D';\nconst longitud = sesion.longitud ?? 'N/D';\nconst via = viaInfo.nombre ?? 'No definida';\nconst jurisdiccion = sesion.jurisdiccion ?? 'No definida';\nconst criterio = sesion.criterio_jurisdiccion ?? 'No definido';\n\nconst mensaje = `Nuevo reporte vial registrado\n\nCódigo: ${codigo}\nTipo: ${tipo}\nDescripción: ${descripcion}\nReportante: ${nombre}\nCédula: ${cedula}\nUbicación: ${latitud}, ${longitud}\nVía relacionada: ${via}\nJurisdicción: ${jurisdiccion}\nCriterio: ${criterio}\nDuplicados: ${duplicados?.clasificacion_general ?? 'No aplica'}\n\nEstado: pendiente de validación`;\n\nreturn [\n  {\n    json: {\n      telefono: telefonoResponsable,\n      mensaje\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2528,
+        560
+      ],
+      "id": "08d5f4cb-09d1-4a90-8da3-2ae5ef588277",
+      "name": "Code - Armar Notificacion Responsable"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "oqdNUMA0aBMpYltQ",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/oqdNUMA0aBMpYltQ",
+          "cachedResultName": "WA-01 Enviar Texto"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "telefono": "={{ $('Code - Armar Notificacion Responsable').first().json.telefono }}",
+            "mensaje": "={{ $('Code - Armar Notificacion Responsable').first().json.mensaje }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "telefono",
+              "displayName": "telefono",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "mensaje",
+              "displayName": "mensaje",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        2848,
+        608
+      ],
+      "id": "82ca3365-8b1b-4cf4-a20f-f1efd1b5f820",
+      "name": "WA - Notificar Responsable",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "8c673628-8458-4a63-aadb-a96bb95b1c1a",
+              "leftValue": "={{ !!$('Unir Evento y Sesion').first().json.sesion.thumbnail_base64 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1936,
+        496
+      ],
+      "id": "c16baffc-d49b-4e88-bfce-650bc13adab1",
+      "name": "IF - Tiene Foto"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Code - Normalizar Entrada').first().json.base_url}}/media",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"reporte_id\": {{ $('POST - Crear Reporte').first().json.data?.reporte?.id }},\n  \"tipo_archivo\": \"foto\",\n  \"url\": \"{{ $('Unir Evento y Sesion').first().json.sesion.media_url }}\",\n  \"mime_type\": \"{{ $('Unir Evento y Sesion').first().json.sesion.mime_type }}\"\n}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        3232,
+        368
+      ],
+      "id": "8adcbe82-7907-40fd-99e6-0ce04e753f5a",
+      "name": "POST - Subir Media",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "rLROgq5peSfDOJqd",
+          "name": "Header Auth account 2"
+        }
+      },
+      "disabled": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Unir Evento y Sesion').first().json.sesion.media_url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "foto"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2880,
+        368
+      ],
+      "id": "e79d07e6-5ffd-4451-bcc6-fb2c82f869ed",
+      "name": "GET - Descargar Foto",
+      "disabled": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Code - Normalizar Entrada').first().json.base_url}}/media",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"reporte_id\": {{ $('POST - Crear Reporte').first().json.data?.reporte?.id }},\n  \"tipo_archivo\": \"foto\",\n  \"base64\": \"{{ $('Unir Evento y Sesion').first().json.sesion.thumbnail_base64 }}\",\n  \"mime_type\": \"{{ $('Unir Evento y Sesion').first().json.sesion.mime_type }}\"\n}",
+        "options": {
+          "response": {
+            "response": {}
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2272,
+        432
+      ],
+      "id": "ccbb02d0-6a1e-4cba-b1c5-cfa31ef5f2ce",
+      "name": "POST - Subir Media Multipart",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "rLROgq5peSfDOJqd",
+          "name": "Header Auth account 2"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "f6c6b45e-af88-4eee-b1bc-515431d9e1d6",
+              "leftValue": "={{ !!$binary.foto }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        3024,
+        368
+      ],
+      "id": "990e2d5d-c1bb-493c-b732-215167181e13",
+      "name": "IF - Descarga OK",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "34bcee5d-0141-48a6-99db-6f7b8971a04f",
+              "name": "mensaje_usuario",
+              "value": "={{ $('Code - Normalizar Entrada').first().json.mensaje_texto || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "a72fe854-96ee-451f-b80c-ea4c7f466d3e",
+              "name": "tipo_incidente",
+              "value": "={{ $json.tipo_incidente || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "6703eb54-b022-40d9-be77-e46c9f764ea0",
+              "name": "estado",
+              "value": "inicio_reporte",
+              "type": "string"
+            },
+            {
+              "id": "49488c82-7313-4a1a-bad4-646ed95da7bd",
+              "name": "via_cercana",
+              "value": "={{ $json.via_cercana || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "6276a3cd-9607-41eb-9a20-e600a227034f",
+              "name": "tiene_foto",
+              "value": "={{ $json.tiene_foto ?? false }}",
+              "type": "boolean"
+            },
+            {
+              "id": "30d74d4f-c532-4e05-b366-f242c991ed10",
+              "name": "necesita_confirmacion",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "b8339d28-3ff2-41a0-b2b6-936a9fe6e48f",
+              "name": "escenario_ai",
+              "value": "iniciar_reporte",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2128,
+        -2064
+      ],
+      "id": "6686c4c0-541f-412a-9ce5-62a0a2c00f5f",
+      "name": "Set - Preparar Payload AI Inicio"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "Qix3pimoPywXTODp",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/Qix3pimoPywXTODp",
+          "cachedResultName": "AI-01 Redactar Respuesta"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        2432,
+        -2064
+      ],
+      "id": "324bc4e4-856b-4e4b-818d-4890e9496477",
+      "name": "Call 'AI-01 Redactar Respuesta'"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "Qix3pimoPywXTODp",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/Qix3pimoPywXTODp",
+          "cachedResultName": "AI-01 Redactar Respuesta"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        2688,
+        -1808
+      ],
+      "id": "687acfec-ac3a-47a3-9704-44a65b3acf7a",
+      "name": "Call 'AI-01 Redactar Respuesta'1"
+    },
+    {
+      "parameters": {
+        "jsCode": "const estado = $json.estado_actual || ''; \n\nconst textoOriginal = (\n  $json.mensaje_usuario ??\n  $json.mensaje_texto ??\n  $json.text ??\n  $json.body ??\n  $json.message ??\n  ''\n).toString();\n\nlet texto = textoOriginal;\nlet tipo_id = null;\nlet tipo_nombre = null;\nlet motivo_match = null;\nlet tipo_valido = false;\n\nif (estado === 'esperando_tipo' || estado === 'iniciar_reporte') {\n  \n  texto = textoOriginal\n    .toLowerCase()\n    .normalize('NFD')\n    .replace(/[\\u0300-\\u036f]/g, '')\n    .replace(/[^\\w\\s]/g, ' ')\n    .replace(/\\s+/g, ' ')\n    .trim();\n\n  const contiene = (...palabras) => palabras.some(p => texto.includes(p));\n\n  if (texto === '1' || contiene('deslizamiento', 'derrumbe', 'derrumbo', 'deslave', 'alud', 'caida de tierra', 'caida tierra')) {\n    tipo_id = 1; tipo_nombre = 'Deslizamiento'; motivo_match = 'match_deslizamiento';\n  }\n  else if (texto === '2' || contiene('bloqueo', 'via bloqueada', 'carretera bloqueada', 'obstruccion', 'obstruccion vial', 'cerrada', 'cierre')) {\n    tipo_id = 2; tipo_nombre = 'Bloqueo'; motivo_match = 'match_bloqueo';\n  }\n  else if (texto === '3' || contiene('bache', 'baches', 'hueco', 'huecos', 'hoyo', 'hoyos', 'dano severo', 'calzada danada', 'calzada dañada')) {\n    tipo_id = 3; tipo_nombre = 'Bache o daño severo'; motivo_match = 'match_bache';\n  }\n  else if (texto === '4' || contiene('socavon', 'hundimiento', 'via hundida', 'calzada hundida')) {\n    tipo_id = 4; tipo_nombre = 'Socavón o hundimiento'; motivo_match = 'match_socavon';\n  }\n  else if (texto === '5' || contiene('drenaje', 'alcantarilla', 'cuneta', 'cunetas', 'rebose', 'agua estancada', 'colapso drenaje')) {\n    tipo_id = 5; tipo_nombre = 'Daño en drenaje'; motivo_match = 'match_drenaje';\n  }\n  else if (texto === '6' || contiene('puente', 'paso', 'pasarela', 'puente danado', 'puente dañado')) {\n    tipo_id = 6; tipo_nombre = 'Daño en puente o paso'; motivo_match = 'match_puente';\n  }\n  else if (texto === '7' || contiene('senalizacion', 'senal', 'letrero', 'rotulo', 'poste')) {\n    tipo_id = 7; tipo_nombre = 'Señalización dañada'; motivo_match = 'match_senalizacion';\n  }\n  else if (texto === '8' || texto === 'otro' || texto === 'otra' || texto === 'otros') {\n    tipo_id = 8; tipo_nombre = 'Otro'; motivo_match = 'match_otro';\n  }\n  \n  tipo_valido = tipo_id !== null;\n}\n\nreturn [\n  {\n    json: {\n      ...$json,\n      mensaje_usuario: textoOriginal,\n      mensaje_normalizado: texto,\n      tipo_id,\n      tipo_nombre,\n      tipo_valido,\n      motivo_match\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        976,
+        16
+      ],
+      "id": "d6812f6d-18ba-44cf-b4f1-be50cd0c6249",
+      "name": "Code - Normalizar Tipo"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "10db9763-fd7f-44aa-9664-f566218e4576",
+              "leftValue": "={{ $json.tipo_valido }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1808,
+        -1712
+      ],
+      "id": "c83b8216-9d28-4aa3-8a3c-25eb167fadcb",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "oqdNUMA0aBMpYltQ",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/oqdNUMA0aBMpYltQ",
+          "cachedResultName": "WA-01 Enviar Texto"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "telefono": "={{ $('Code - Normalizar Entrada').first().json.telefono }}",
+            "mensaje": "={{ ($json.reply_text || 'Por favor indícanos el tipo de incidente.') + '\\n\\nOpciones:\\n1. Deslizamiento\\n2. Bloqueo\\n3. Bache o daño severo\\n4. Socavón o hundimiento\\n5. Daño en drenaje\\n6. Daño en puente o paso\\n7. Señalización dañada\\n8. Otro' }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "telefono",
+              "displayName": "telefono",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "mensaje",
+              "displayName": "mensaje",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        2672,
+        -2064
+      ],
+      "id": "7215524b-db10-465c-9850-be3c1900613b",
+      "name": "WA - Pedir Tipo (Inicio)"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "oqdNUMA0aBMpYltQ",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/oqdNUMA0aBMpYltQ",
+          "cachedResultName": "WA-01 Enviar Texto"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "telefono": "={{ $('Code - Normalizar Entrada').first().json.telefono }}",
+            "mensaje": "={{ $json.reply_text || ('Perfecto, registramos el tipo de incidente como ' + ($json.tipo_nombre || 'seleccionado') + '. Ahora por favor comparte la ubicación del incidente desde WhatsApp o envía tu ubicación en tiempo real.') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "telefono",
+              "displayName": "telefono",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "mensaje",
+              "displayName": "mensaje",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        2896,
+        -1808
+      ],
+      "id": "b4b32229-2ff8-4403-ae8a-9e80f97fe77a",
+      "name": "WA - Pedir Ubicación"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "34bcee5d-0141-48a6-99db-6f7b8971a04f",
+              "name": "mensaje_usuario",
+              "value": "={{ $('Code - Normalizar Entrada').first().json.mensaje_texto || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "a72fe854-96ee-451f-b80c-ea4c7f466d3e",
+              "name": "tipo_incidente",
+              "value": "={{ $('Unir Evento y Sesion').item.json.sesion.tipo_reporte_nombre || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "6703eb54-b022-40d9-be77-e46c9f764ea0",
+              "name": "estado",
+              "value": "esperando_ubicacion",
+              "type": "string"
+            },
+            {
+              "id": "49488c82-7313-4a1a-bad4-646ed95da7bd",
+              "name": "via_cercana",
+              "value": "={{ $json.via_cercana || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "6276a3cd-9607-41eb-9a20-e600a227034f",
+              "name": "tiene_foto",
+              "value": "={{ $json.tiene_foto ?? false }}",
+              "type": "boolean"
+            },
+            {
+              "id": "30d74d4f-c532-4e05-b366-f242c991ed10",
+              "name": "necesita_confirmacion",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "b8339d28-3ff2-41a0-b2b6-936a9fe6e48f",
+              "name": "escenario_ai",
+              "value": "pedir_ubicacion",
+              "type": "string"
+            },
+            {
+              "id": "0a274727-3ec8-4127-92a5-bb6b62870237",
+              "name": "tipo_nombre",
+              "value": "={{ $('Code - Normalizar Tipo').first().json.tipo_nombre || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "8c352e91-419e-4ec4-9b75-42dd39569e1e",
+              "name": "telefono",
+              "value": "={{ $('Code - Normalizar Entrada').first().json.telefono || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "702d9a46-3114-4ef8-bb66-1e339a0ee453",
+              "name": "message_id",
+              "value": "={{ $('Code - Normalizar Entrada').first().json.message_id || '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2480,
+        -1808
+      ],
+      "id": "d703ffed-4313-4d22-af87-386436b56c4d",
+      "name": "Set - Preparar Payload AI Ubicación"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO \"geo.tungurahua.vias\".bot_mensajes_procesados (\n  message_id,\n  telefono,\n  created_at\n)\nVALUES (\n  $1,\n  $2,\n  NOW()\n)\nON CONFLICT (message_id) DO NOTHING;",
+        "options": {
+          "queryReplacement": "={{ [\n  $node[\"When Executed by Another Workflow\"].json[\"message_id\"],\n  $node[\"When Executed by Another Workflow\"].json[\"telefono\"]\n] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2080,
+        -1600
+      ],
+      "id": "db602619-5592-4b06-9ac3-2df40061702d",
+      "name": "PG - Marcar Mensaje Procesado10",
+      "credentials": {
+        "postgres": {
+          "id": "ql5t41HTYt1fL3Ou",
+          "name": "PGSQL - GISDATA HGPT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "34bcee5d-0141-48a6-99db-6f7b8971a04f",
+              "name": "mensaje_usuario",
+              "value": "={{ $('Code - Normalizar Entrada').first().json.mensaje_texto || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "a72fe854-96ee-451f-b80c-ea4c7f466d3e",
+              "name": "tipo_incidente",
+              "value": "={{ $json.tipo_incidente || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "6703eb54-b022-40d9-be77-e46c9f764ea0",
+              "name": "estado",
+              "value": "esperando_tipo",
+              "type": "string"
+            },
+            {
+              "id": "49488c82-7313-4a1a-bad4-646ed95da7bd",
+              "name": "via_cercana",
+              "value": "={{ $json.via_cercana || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "6276a3cd-9607-41eb-9a20-e600a227034f",
+              "name": "tiene_foto",
+              "value": "={{ $json.tiene_foto ?? false }}",
+              "type": "boolean"
+            },
+            {
+              "id": "30d74d4f-c532-4e05-b366-f242c991ed10",
+              "name": "necesita_confirmacion",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "b8339d28-3ff2-41a0-b2b6-936a9fe6e48f",
+              "name": "escenario_ai",
+              "value": "repetir_tipo",
+              "type": "string"
+            },
+            {
+              "id": "cf5917f4-6808-46ec-b548-0189cbcca8b0",
+              "name": "telefono",
+              "value": "={{ $('Code - Normalizar Entrada').first().json.telefono || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "954e5ebf-0cdd-4cb0-ad8f-e6f34f8b803b",
+              "name": "message_id",
+              "value": "={{ $('Code - Normalizar Entrada').first().json.message_id || '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2320,
+        -1584
+      ],
+      "id": "d4ccdedd-2297-47ff-9951-7c8098d2a2da",
+      "name": "Set - Preparar Payload AI Repetir Tipo"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "Qix3pimoPywXTODp",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/Qix3pimoPywXTODp",
+          "cachedResultName": "AI-01 Redactar Respuesta"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        2592,
+        -1584
+      ],
+      "id": "964da8ab-9531-4cb3-bb34-52cb5782864f",
+      "name": "Call 'AI-01 Redactar Respuesta'2"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "oqdNUMA0aBMpYltQ",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/oqdNUMA0aBMpYltQ",
+          "cachedResultName": "WA-01 Enviar Texto"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "telefono": "={{ $('Code - Normalizar Entrada').first().json.telefono }}",
+            "mensaje": "={{ ($json.reply_text || 'No pude identificar el tipo de incidente. Por favor responde con el número o nombre de una opción válida.') + '\\n\\nOpciones:\\n1. Deslizamiento\\n2. Bloqueo\\n3. Bache o daño severo\\n4. Socavón o hundimiento\\n5. Daño en drenaje\\n6. Daño en puente o paso\\n7. Señalización dañada\\n8. Otro' }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "telefono",
+              "displayName": "telefono",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "mensaje",
+              "displayName": "mensaje",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        2784,
+        -1584
+      ],
+      "id": "a2fe8ba9-5969-411b-9c58-022017f1a824",
+      "name": "WA - Pedir Tipo"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "Qix3pimoPywXTODp",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/Qix3pimoPywXTODp",
+          "cachedResultName": "AI-01 Redactar Respuesta"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        2816,
+        -1232
+      ],
+      "id": "2a3d10f8-4a74-4274-9911-2b14e1c0b133",
+      "name": "Call 'AI-01 Redactar Respuesta'3"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "34bcee5d-0141-48a6-99db-6f7b8971a04f",
+              "name": "mensaje_usuario",
+              "value": "={{ $('Code - Normalizar Entrada').first().json.mensaje_texto || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "a72fe854-96ee-451f-b80c-ea4c7f466d3e",
+              "name": "tipo_incidente",
+              "value": "={{ $json.tipo_incidente || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "6703eb54-b022-40d9-be77-e46c9f764ea0",
+              "name": "estado",
+              "value": "esperando_descripcion",
+              "type": "string"
+            },
+            {
+              "id": "49488c82-7313-4a1a-bad4-646ed95da7bd",
+              "name": "via_cercana",
+              "value": "={{ $json.via_cercana ||$json.via_nombre || $json.nombre_via || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "6276a3cd-9607-41eb-9a20-e600a227034f",
+              "name": "tiene_foto",
+              "value": "={{ $json.tiene_foto ?? false }}",
+              "type": "boolean"
+            },
+            {
+              "id": "30d74d4f-c532-4e05-b366-f242c991ed10",
+              "name": "necesita_confirmacion",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "b8339d28-3ff2-41a0-b2b6-936a9fe6e48f",
+              "name": "escenario_ai",
+              "value": "pedir_descripcion",
+              "type": "string"
+            },
+            {
+              "id": "cf5917f4-6808-46ec-b548-0189cbcca8b0",
+              "name": "telefono",
+              "value": "={{ $('Code - Normalizar Entrada').first().json.telefono || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "954e5ebf-0cdd-4cb0-ad8f-e6f34f8b803b",
+              "name": "message_id",
+              "value": "={{ $('Code - Normalizar Entrada').first().json.message_id || '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2592,
+        -1232
+      ],
+      "id": "83463ceb-ef66-48ca-a219-c04fed611299",
+      "name": "Set - Preparar Payload AI Descripcion"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "Qix3pimoPywXTODp",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/Qix3pimoPywXTODp",
+          "cachedResultName": "AI-01 Redactar Respuesta"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        2160,
+        -608
+      ],
+      "id": "ebcde7ce-2695-473b-b84a-eeef13ba9c54",
+      "name": "Call 'AI-01 Redactar Respuesta'4"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "34bcee5d-0141-48a6-99db-6f7b8971a04f",
+              "name": "mensaje_usuario",
+              "value": "={{ $('Code - Normalizar Entrada').first().json.mensaje_texto || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "a72fe854-96ee-451f-b80c-ea4c7f466d3e",
+              "name": "tipo_incidente",
+              "value": "={{ $json.tipo_incidente || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "6703eb54-b022-40d9-be77-e46c9f764ea0",
+              "name": "estado",
+              "value": "esperando_foto",
+              "type": "string"
+            },
+            {
+              "id": "49488c82-7313-4a1a-bad4-646ed95da7bd",
+              "name": "via_cercana",
+              "value": "={{ $json.via_cercana ||$json.via_nombre || $json.nombre_via || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "6276a3cd-9607-41eb-9a20-e600a227034f",
+              "name": "tiene_foto",
+              "value": "={{ $json.tiene_foto ?? false }}",
+              "type": "boolean"
+            },
+            {
+              "id": "30d74d4f-c532-4e05-b366-f242c991ed10",
+              "name": "necesita_confirmacion",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "b8339d28-3ff2-41a0-b2b6-936a9fe6e48f",
+              "name": "escenario_ai",
+              "value": "pedir_foto",
+              "type": "string"
+            },
+            {
+              "id": "cf5917f4-6808-46ec-b548-0189cbcca8b0",
+              "name": "telefono",
+              "value": "={{ $('Code - Normalizar Entrada').first().json.telefono || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "954e5ebf-0cdd-4cb0-ad8f-e6f34f8b803b",
+              "name": "message_id",
+              "value": "={{ $('Code - Normalizar Entrada').first().json.message_id || '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1936,
+        -608
+      ],
+      "id": "f75a1c8b-0633-4ea8-a626-c2dc7b34e34c",
+      "name": "Set - Preparar Payload AI Foto"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "oqdNUMA0aBMpYltQ",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/oqdNUMA0aBMpYltQ",
+          "cachedResultName": "WA-01 Enviar Texto"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "telefono": "={{ $('Code - Normalizar Entrada').first().json.telefono }}",
+            "mensaje": "={{ $json.reply_text || 'Por favor describe brevemente el incidente. Ejemplo: vía cerrada por derrumbe o existe un bache grande en la calzada.' }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "telefono",
+              "displayName": "telefono",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "mensaje",
+              "displayName": "mensaje",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        3040,
+        -1232
+      ],
+      "id": "e3c2b877-d205-4cd5-9bc4-62a897122505",
+      "name": "WA - Pedir Descripcion"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "Qix3pimoPywXTODp",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/Qix3pimoPywXTODp",
+          "cachedResultName": "AI-01 Redactar Respuesta"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        2160,
+        -384
+      ],
+      "id": "f458c2fa-41a8-4ce7-89b4-759084443033",
+      "name": "Call 'AI-01 Redactar Respuesta'5"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "Qix3pimoPywXTODp",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/Qix3pimoPywXTODp",
+          "cachedResultName": "AI-01 Redactar Respuesta"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        2160,
+        -192
+      ],
+      "id": "f69822ae-9b54-457d-98bf-f09b5fd621e3",
+      "name": "Call 'AI-01 Redactar Respuesta'6"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "Qix3pimoPywXTODp",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/Qix3pimoPywXTODp",
+          "cachedResultName": "AI-01 Redactar Respuesta"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        2160,
+        0
+      ],
+      "id": "fc435bb8-fe00-4bc1-81d5-0dff0d432c93",
+      "name": "Call 'AI-01 Redactar Respuesta'7"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "34bcee5d-0141-48a6-99db-6f7b8971a04f",
+              "name": "mensaje_usuario",
+              "value": "={{ $('Code - Normalizar Entrada').first().json.mensaje_texto || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "a72fe854-96ee-451f-b80c-ea4c7f466d3e",
+              "name": "tipo_incidente",
+              "value": "={{ $json.tipo_incidente || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "6703eb54-b022-40d9-be77-e46c9f764ea0",
+              "name": "estado",
+              "value": "esperando_nombre",
+              "type": "string"
+            },
+            {
+              "id": "49488c82-7313-4a1a-bad4-646ed95da7bd",
+              "name": "via_cercana",
+              "value": "={{ $json.via_cercana ||$json.via_nombre || $json.nombre_via || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "6276a3cd-9607-41eb-9a20-e600a227034f",
+              "name": "tiene_foto",
+              "value": "={{ $json.tiene_foto ?? false }}",
+              "type": "boolean"
+            },
+            {
+              "id": "30d74d4f-c532-4e05-b366-f242c991ed10",
+              "name": "necesita_confirmacion",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "b8339d28-3ff2-41a0-b2b6-936a9fe6e48f",
+              "name": "escenario_ai",
+              "value": "pedir_nombre",
+              "type": "string"
+            },
+            {
+              "id": "cf5917f4-6808-46ec-b548-0189cbcca8b0",
+              "name": "telefono",
+              "value": "={{ $('Code - Normalizar Entrada').first().json.telefono || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "954e5ebf-0cdd-4cb0-ad8f-e6f34f8b803b",
+              "name": "message_id",
+              "value": "={{ $('Code - Normalizar Entrada').first().json.message_id || '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1936,
+        -384
+      ],
+      "id": "6b85ae04-f613-4754-9b98-d3b39f77906d",
+      "name": "Set - Preparar Payload AI Nombre"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "34bcee5d-0141-48a6-99db-6f7b8971a04f",
+              "name": "mensaje_usuario",
+              "value": "={{ $('Code - Normalizar Entrada').first().json.mensaje_texto || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "a72fe854-96ee-451f-b80c-ea4c7f466d3e",
+              "name": "tipo_incidente",
+              "value": "={{ $json.tipo_incidente || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "6703eb54-b022-40d9-be77-e46c9f764ea0",
+              "name": "estado",
+              "value": "esperando_nombre",
+              "type": "string"
+            },
+            {
+              "id": "49488c82-7313-4a1a-bad4-646ed95da7bd",
+              "name": "via_cercana",
+              "value": "={{ $json.via_cercana ||$json.via_nombre || $json.nombre_via || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "6276a3cd-9607-41eb-9a20-e600a227034f",
+              "name": "tiene_foto",
+              "value": "={{ $json.tiene_foto ?? false }}",
+              "type": "boolean"
+            },
+            {
+              "id": "30d74d4f-c532-4e05-b366-f242c991ed10",
+              "name": "necesita_confirmacion",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "b8339d28-3ff2-41a0-b2b6-936a9fe6e48f",
+              "name": "escenario_ai",
+              "value": "pedir_nombre",
+              "type": "string"
+            },
+            {
+              "id": "cf5917f4-6808-46ec-b548-0189cbcca8b0",
+              "name": "telefono",
+              "value": "={{ $('Code - Normalizar Entrada').first().json.telefono || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "954e5ebf-0cdd-4cb0-ad8f-e6f34f8b803b",
+              "name": "message_id",
+              "value": "={{ $('Code - Normalizar Entrada').first().json.message_id || '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1936,
+        -192
+      ],
+      "id": "442b9e36-6b50-45ed-9cda-9bc89905411f",
+      "name": "Set - Preparar Payload AI Nombre1"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "34bcee5d-0141-48a6-99db-6f7b8971a04f",
+              "name": "mensaje_usuario",
+              "value": "={{ $('Code - Normalizar Entrada').first().json.mensaje_texto || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "a72fe854-96ee-451f-b80c-ea4c7f466d3e",
+              "name": "tipo_incidente",
+              "value": "={{ $json.tipo_incidente || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "6703eb54-b022-40d9-be77-e46c9f764ea0",
+              "name": "estado",
+              "value": "esperando_cedula",
+              "type": "string"
+            },
+            {
+              "id": "49488c82-7313-4a1a-bad4-646ed95da7bd",
+              "name": "via_cercana",
+              "value": "={{ $json.via_cercana ||$json.via_nombre || $json.nombre_via || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "6276a3cd-9607-41eb-9a20-e600a227034f",
+              "name": "tiene_foto",
+              "value": "={{ $json.tiene_foto ?? false }}",
+              "type": "boolean"
+            },
+            {
+              "id": "30d74d4f-c532-4e05-b366-f242c991ed10",
+              "name": "necesita_confirmacion",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "b8339d28-3ff2-41a0-b2b6-936a9fe6e48f",
+              "name": "escenario_ai",
+              "value": "pedir_cedula",
+              "type": "string"
+            },
+            {
+              "id": "cf5917f4-6808-46ec-b548-0189cbcca8b0",
+              "name": "telefono",
+              "value": "={{ $('Code - Normalizar Entrada').first().json.telefono || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "954e5ebf-0cdd-4cb0-ad8f-e6f34f8b803b",
+              "name": "message_id",
+              "value": "={{ $('Code - Normalizar Entrada').first().json.message_id || '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1936,
+        0
+      ],
+      "id": "b8001259-c123-4f46-9f47-ff964e8f3ca2",
+      "name": "Set - Preparar Payload AI Cedula"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Code - Normalizar Entrada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - Ya procesado": {
+      "main": [
+        [
+          {
+            "node": "Fin - Ya Procesado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "PG - Buscar Sesion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG - Buscar Sesion": {
+      "main": [
+        [
+          {
+            "node": "Unir Evento y Sesion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unir Evento y Sesion": {
+      "main": [
+        [
+          {
+            "node": "Resolver Accion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolver Accion": {
+      "main": [
+        [
+          {
+            "node": "Code - Normalizar Tipo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch - Accion": {
+      "main": [
+        [
+          {
+            "node": "PG - Upsert Inicio Sesion",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "POST - Jurisdiccion",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "PG - Guardar Descripcion",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "PG - Guardar Foto",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "PG - Omitir Foto",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "PG - Guardar Nombre",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "PG - Guardar Cedula",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "POST - Crear Reporte",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "PG - Reset Sesion Cancelar",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code - Mensaje Fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG - Buscar Mensaje Procesado": {
+      "main": [
+        [
+          {
+            "node": "IF - Ya procesado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG - Upsert Inicio Sesion": {
+      "main": [
+        [
+          {
+            "node": "PG - Marcar Mensaje Procesado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG - Marcar Mensaje Procesado": {
+      "main": [
+        [
+          {
+            "node": "Set - Preparar Payload AI Inicio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG - Guardar Tipo": {
+      "main": [
+        [
+          {
+            "node": "PG - Marcar Mensaje Procesado1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG - Marcar Mensaje Procesado1": {
+      "main": [
+        [
+          {
+            "node": "Set - Preparar Payload AI Ubicación",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Normalizar Entrada": {
+      "main": [
+        [
+          {
+            "node": "PG - Buscar Mensaje Procesado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP - Match Road": {
+      "main": [
+        [
+          {
+            "node": "PG - Guardar Ubicacion y Via",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG - Guardar Ubicacion y Via": {
+      "main": [
+        [
+          {
+            "node": "PG - Marcar Mensaje Procesado2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG - Marcar Mensaje Procesado2": {
+      "main": [
+        [
+          {
+            "node": "Set - Preparar Payload AI Descripcion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG - Guardar Descripcion": {
+      "main": [
+        [
+          {
+            "node": "PG - Marcar Mensaje Procesado3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG - Marcar Mensaje Procesado3": {
+      "main": [
+        [
+          {
+            "node": "Set - Preparar Payload AI Foto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG - Guardar Nombre": {
+      "main": [
+        [
+          {
+            "node": "PG - Marcar Mensaje Procesado4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG - Marcar Mensaje Procesado4": {
+      "main": [
+        [
+          {
+            "node": "Set - Preparar Payload AI Cedula",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG - Guardar Cedula": {
+      "main": [
+        [
+          {
+            "node": "POST - Check Duplicates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST - Check Duplicates": {
+      "main": [
+        [
+          {
+            "node": "PG - Guardar Duplicados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG - Marcar Mensaje Procesado5": {
+      "main": [
+        [
+          {
+            "node": "Code - Armar Resumen Confirmacion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG - Guardar Duplicados": {
+      "main": [
+        [
+          {
+            "node": "PG - Marcar Mensaje Procesado5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST - Crear Reporte": {
+      "main": [
+        [
+          {
+            "node": "IF - Reporte Creado Ok",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG - Reset Sesion": {
+      "main": [
+        [
+          {
+            "node": "PG - Marcar Mensaje Procesado6",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG - Marcar Mensaje Procesado6": {
+      "main": [
+        [
+          {
+            "node": "WA - Confirmar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG - Reset Sesion Cancelar": {
+      "main": [
+        [
+          {
+            "node": "WA - Cancelar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Armar Resumen Confirmacion": {
+      "main": [
+        [
+          {
+            "node": "WA - Registrar Cedula",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Mensaje Fallback": {
+      "main": [
+        [
+          {
+            "node": "PG - Marcar Mensaje Procesado7",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - Reporte Creado Ok": {
+      "main": [
+        [
+          {
+            "node": "IF - Tiene Foto",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code - Armar Error Registro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Armar Error Registro": {
+      "main": [
+        [
+          {
+            "node": "PG - Guardar Error Registro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG - Guardar Error Registro": {
+      "main": [
+        [
+          {
+            "node": "WA - Confirmar1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG - Marcar Mensaje Procesado7": {
+      "main": [
+        []
+      ]
+    },
+    "POST - Jurisdiccion": {
+      "main": [
+        [
+          {
+            "node": "Switch - Jurisdiccion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch - Jurisdiccion": {
+      "main": [
+        [
+          {
+            "node": "HTTP - Match Road",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "PG - Guardar Jurisdiccion",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "WA - Sin Determinar Cobertura",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG - Guardar Jurisdiccion": {
+      "main": [
+        [
+          {
+            "node": "WA - Fuera Cobertura Municipio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG - Guardar Foto": {
+      "main": [
+        [
+          {
+            "node": "PG - Marcar Mensaje Procesado8",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG - Marcar Mensaje Procesado8": {
+      "main": [
+        [
+          {
+            "node": "Set - Preparar Payload AI Nombre",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG - Omitir Foto": {
+      "main": [
+        [
+          {
+            "node": "PG - Marcar Mensaje Procesado9",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG - Marcar Mensaje Procesado9": {
+      "main": [
+        [
+          {
+            "node": "Set - Preparar Payload AI Nombre1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Armar Notificacion Responsable": {
+      "main": [
+        [
+          {
+            "node": "WA - Notificar Responsable",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WA - Notificar Responsable": {
+      "main": [
+        [
+          {
+            "node": "PG - Reset Sesion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - Tiene Foto": {
+      "main": [
+        [
+          {
+            "node": "POST - Subir Media Multipart",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code - Armar Notificacion Responsable",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST - Subir Media": {
+      "main": [
+        []
+      ]
+    },
+    "GET - Descargar Foto": {
+      "main": [
+        [
+          {
+            "node": "IF - Descarga OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST - Subir Media Multipart": {
+      "main": [
+        [
+          {
+            "node": "Code - Armar Notificacion Responsable",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - Descarga OK": {
+      "main": [
+        [],
+        []
+      ]
+    },
+    "Set - Preparar Payload AI Inicio": {
+      "main": [
+        [
+          {
+            "node": "Call 'AI-01 Redactar Respuesta'",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call 'AI-01 Redactar Respuesta'": {
+      "main": [
+        [
+          {
+            "node": "WA - Pedir Tipo (Inicio)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call 'AI-01 Redactar Respuesta'1": {
+      "main": [
+        [
+          {
+            "node": "WA - Pedir Ubicación",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Normalizar Tipo": {
+      "main": [
+        [
+          {
+            "node": "Switch - Accion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "PG - Guardar Tipo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "PG - Marcar Mensaje Procesado10",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set - Preparar Payload AI Ubicación": {
+      "main": [
+        [
+          {
+            "node": "Call 'AI-01 Redactar Respuesta'1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG - Marcar Mensaje Procesado10": {
+      "main": [
+        [
+          {
+            "node": "Set - Preparar Payload AI Repetir Tipo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set - Preparar Payload AI Repetir Tipo": {
+      "main": [
+        [
+          {
+            "node": "Call 'AI-01 Redactar Respuesta'2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call 'AI-01 Redactar Respuesta'2": {
+      "main": [
+        [
+          {
+            "node": "WA - Pedir Tipo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call 'AI-01 Redactar Respuesta'3": {
+      "main": [
+        [
+          {
+            "node": "WA - Pedir Descripcion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set - Preparar Payload AI Descripcion": {
+      "main": [
+        [
+          {
+            "node": "Call 'AI-01 Redactar Respuesta'3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call 'AI-01 Redactar Respuesta'4": {
+      "main": [
+        [
+          {
+            "node": "WA - Pedir Foto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set - Preparar Payload AI Foto": {
+      "main": [
+        [
+          {
+            "node": "Call 'AI-01 Redactar Respuesta'4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call 'AI-01 Redactar Respuesta'5": {
+      "main": [
+        [
+          {
+            "node": "WA - Pedir Nombre",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call 'AI-01 Redactar Respuesta'6": {
+      "main": [
+        [
+          {
+            "node": "WA - Pedir Nombre1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call 'AI-01 Redactar Respuesta'7": {
+      "main": [
+        [
+          {
+            "node": "WA - Registrar Nombre",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set - Preparar Payload AI Nombre": {
+      "main": [
+        [
+          {
+            "node": "Call 'AI-01 Redactar Respuesta'5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set - Preparar Payload AI Nombre1": {
+      "main": [
+        [
+          {
+            "node": "Call 'AI-01 Redactar Respuesta'6",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set - Preparar Payload AI Cedula": {
+      "main": [
+        [
+          {
+            "node": "Call 'AI-01 Redactar Respuesta'7",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "eeee3b3f-5bdb-4edb-aa6c-c90b3b44ed36",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "219ac3698b5377d70748ac2d962d007ed770309be715ec37289000095513b355"
+  },
+  "id": "PgWxtzFaLWaR5Pxw",
+  "tags": []
+}

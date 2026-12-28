@@ -313,49 +313,103 @@ All endpoints return a consistent JSON envelope:
 
 - PHP 8.3+
 - Composer
-- PostgreSQL 14+ with PostGIS extension
-- Tabla `vias_rurales` en el esquema configurado (Fase 1)
-- Tabla `vias_ambato` en el esquema `geo.tungurahua.vias` (Fase 2)
+- Docker Compose v2
+- PostGIS and n8n services defined in `docker-compose.yml`
+- Exported viewer layers in `database/geodata/visor_layers.dump`
 
 ### Installation
 
 ```bash
-# Clone and install dependencies
-composer install
-
-# Copy environment file
+# Configure the local stack; set passwords and generate N8N_ENCRYPTION_KEY
 cp .env.example .env
-php artisan key:generate
-
-# Configure your database in .env, then run migrations
-php artisan migrate
-
-# Seed the incident type catalog
-php artisan db:seed
 ```
+
+Set `POSTGIS_PASSWORD` and the matching Laravel `DB_PASSWORD` to a strong local
+password. Generate `N8N_ENCRYPTION_KEY` with `openssl rand -hex 32`. Keep all
+three values only in `.env`; never commit them.
+
+```bash
+# Starts PostGIS, restores the viewer layers on first initialization, and starts n8n
+docker compose up -d --wait
+
+# Install and configure the Laravel application
+composer install
+php artisan key:generate
+php artisan migrate --force
+php artisan db:seed --force
+
+# Build the Vue portal
+npm ci
+npm run build
+php artisan storage:link
+```
+
+The Compose ports bind to localhost. For a public n8n webhook, put n8n behind
+HTTPS and set `N8N_HOST`, `N8N_PROTOCOL`, `N8N_WEBHOOK_URL`,
+`N8N_EDITOR_BASE_URL`, and `N8N_SECURE_COOKIE` for that deployment.
+
+The n8n container starts with an empty workflow list. Four exported workflows
+are available in `n8n/`: `RV-02 Intake WhatsApp`, `RV-03 Orquestador Reporte
+Vial`, `WA-01 Enviar Texto`, and `AI-01 Redactar Respuesta`.
+
+After creating the n8n owner account, import the workflows into a fresh
+instance:
+
+```bash
+docker compose exec -u node n8n n8n import:workflow --separate --input=/opt/n8n/workflows/
+```
+
+The CLI imports them inactive by default. Importing into an existing instance
+may overwrite workflows with matching IDs. Before publishing, check the
+sub-workflow links, recreate and reconnect the PostgreSQL, HTTP-header and
+Google Sheets credentials, and replace environment-specific URLs with the
+correct Laravel API, WhatsApp/Evolution and Ollama service addresses. For
+PostgreSQL credentials used by n8n, use host `postgis` and port `5432`; the
+application database is `POSTGIS_DB`, not `N8N_DB_DATABASE`. Configure the
+external webhook, WhatsApp service, Google Sheet and Ollama separately.
+
+The AI workflow uses the `qwen3.5:latest` Ollama model and writes test results
+to `pruebas_ollama`. Ollama is not included in the PostGIS/n8n Compose stack.
+The separate `ollama_docker/docker_compose.yml` refers to a host-specific
+volume and an existing external network; adapt both and provision the model
+before using it elsewhere. The migration
+`database/migrations/2026_04_10_000001_create_pruebas_ollama_table.php`
+creates the results table.
+
+Review exports for embedded tokens, URLs, and other sensitive values before
+committing them. If a workflow uses Python code nodes, configure an external
+Python task runner as required by n8n.
+
+The GIS dump is restored only when the PostGIS data volume is initialized for
+the first time. Existing PostGIS volumes are left untouched.
+
+After Compose starts, configure Laravel to use the local service with
+`DB_HOST=127.0.0.1`, `DB_PORT=5433`, `DB_DATABASE=reporte_vial`,
+`DB_USERNAME=reporte_vial`, and the same password as `POSTGIS_PASSWORD`.
 
 ### Environment Variables
 
 ```env
 APP_NAME=ReporteVialTungurahua
-APP_ENV=production
+APP_ENV=local
 DB_CONNECTION=pgsql
 DB_HOST=127.0.0.1
-DB_PORT=5432
+DB_PORT=5433
 DB_DATABASE=reporte_vial
-DB_USERNAME=postgres
+DB_USERNAME=reporte_vial
 DB_PASSWORD=
+DB_SCHEMA=public
 
-# --- Fase 1: Capa rural (vias_rurales) ---
+# --- Fase 1: Capa rural ---
 GEODATA_LAYER_NAME=vias_rurales
 GEODATA_SOURCE_ALIAS=geo.tungurahua.vias
-GEODATA_SCHEMA=public
-GEODATA_TABLE=vias_rurales
+GEODATA_SCHEMA=geo.tungurahua.vias
+GEODATA_TABLE=vias_tungurahua
 GEODATA_GEOM_COLUMN=geom
-GEODATA_ID_COLUMN=id_via
-GEODATA_NOMBRE_COLUMN=nombre
-GEODATA_TIPO_COLUMN=tipo
-GEODATA_ESTADO_COLUMN=estado
+GEODATA_ID_COLUMN=id_0
+GEODATA_NOMBRE_COLUMN=tramo
+GEODATA_TIPO_COLUMN=tipo_terre
+GEODATA_ESTADO_COLUMN=estado_sup
 GEODATA_DISTANCIA_SOBRE_VIA=30
 GEODATA_DISTANCIA_CERCA_VIA=100
 
@@ -367,6 +421,23 @@ GEODATA_URBANO_GEOM_COLUMN=geom
 GEODATA_URBANO_ID_COLUMN=gid
 GEODATA_URBANO_NOMBRE_COLUMN=descripcio
 GEODATA_URBANO_DETALLE_COLUMN=descrip_ii
+
+# --- Docker Compose / n8n ---
+POSTGIS_IMAGE=postgis/postgis:18-3.7
+POSTGIS_DB=reporte_vial
+POSTGIS_USER=reporte_vial
+POSTGIS_PASSWORD=
+POSTGIS_HOST_PORT=5433
+N8N_IMAGE=n8nio/n8n:3.7.5
+N8N_DB_DATABASE=n8n
+N8N_HOST_PORT=5678
+N8N_HOST=localhost
+N8N_PROTOCOL=http
+N8N_WEBHOOK_URL=http://localhost:5678/
+N8N_EDITOR_BASE_URL=http://localhost:5678/
+N8N_ENCRYPTION_KEY=
+N8N_SECURE_COOKIE=false
+GENERIC_TIMEZONE=America/Guayaquil
 
 # --- Fase 2: Umbrales de jurisdicción ---
 GEODATA_UMBRAL_JURISDICCION_RURAL=200   # metros — si está dentro → HGPT

@@ -102,6 +102,7 @@ class ProyectoIntervencionSeeder extends Seeder
 
         $now   = now();
         $rows  = array_map(fn($d) => array_merge($d, [
+            'nombre_via_destino' => $d['nombre_via_destino'] ?? null,
             'tipo_intervencion' => 'Pavimentación',
             'anio'              => 2026,
             'activo'            => true,

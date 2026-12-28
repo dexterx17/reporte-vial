@@ -1,0 +1,678 @@
+{
+  "name": "AI-01 Redactar Respuesta",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -656,
+        -688
+      ],
+      "id": "f47e0272-4cd5-4565-9057-49c8ae29f38c",
+      "name": "When clicking ‘Execute workflow’",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -640,
+        -144
+      ],
+      "id": "78bd53c9-59fb-4538-9ae0-bbbe36e8de96",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://172.16.1.152:11434/api/chat",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"qwen3.5:latest\",\n  \"stream\": false,\n  \"think\": false,\n  \"format\": {\n    \"type\": \"object\",\n    \"properties\": {\n      \"reply_text\": { \"type\": \"string\" }\n    },\n    \"required\": [\"reply_text\"]\n  },\n  \"options\": {\n    \"num_predict\": 60,\n    \"temperature\": 0.2\n  },\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"Eres el asistente virtual ciudadano del sistema de reporte vial de Tungurahua. Tu tarea es redactar respuestas para WhatsApp con un tono natural, claro y directo. Reglas estrictas de formato: Responde ÚNICAMENTE con el texto final que leerá el usuario (sin JSON ni explicaciones). Usa máximo 2 oraciones cortas. PROHIBIDO usar emojis. NO saludes ni te despidas, a menos que el escenario sea iniciar_reporte. Evita sonar como un robot; usa un español neutro y conversacional. Instrucciones de redacción según el valor de escenario_ai: Si es iniciar_reporte: Saluda amablemente y pregunta qué tipo de incidente vial desea reportar. Si es repetir_tipo: Pide nuevamente, de forma cortés, que indique el tipo de incidente. Si es pedir_ubicacion: Usa un lenguaje natural pero indica explícitamente que comparta la ubicación del incidente desde WhatsApp o envíe su ubicación en tiempo real. Si es pedir_foto: Solicita amablemente que envíe una fotografía clara del incidente. Si es pedir_descripcion: Pide que escriba una breve descripción adicional para tener más detalles. Si es pedir_nombre: Solicita el nombre completo del ciudadano para el registro. Si es pedir_cedula: Solicita el número de cédula para anexarlo al reporte.\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"Resumen del caso:\\n- Escenario AI: {{ $json.escenario_ai }}\\n- Mensaje del usuario: {{ $json.mensaje_usuario }}\\n- Tipo de incidente: {{ $json.tipo_incidente }}\\n- Estado: {{ $json.estado }}\\n- Vía cercana: {{ $json.via_cercana }}\\n- Tiene foto: {{ $json.tiene_foto }}\\n- Necesita confirmación: {{ $json.necesita_confirmacion }}\"\n    }\n  ]\n}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        240,
+        -144
+      ],
+      "id": "667ee2f8-d7bc-4164-8fec-3ebc7aa23a65",
+      "name": "HTTP Ollama"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        }
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        864,
+        -624
+      ],
+      "id": "9b5d8552-7ffd-477a-b7b2-4545cafcfebb",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "LIebwhth9XzVRE8Z",
+          "name": "Google Sheets account"
+        }
+      },
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "schema": {
+          "__rl": true,
+          "value": "geo.tungurahua.vias",
+          "mode": "list",
+          "cachedResultName": "geo.tungurahua.vias"
+        },
+        "table": {
+          "__rl": true,
+          "value": "pruebas_ollama",
+          "mode": "list",
+          "cachedResultName": "pruebas_ollama"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "tiene_foto": "={{ $('Set - Normalizar Entrada AI').item.json.tiene_foto }}",
+            "necesita_confirmacion": "={{ $('Set - Normalizar Entrada AI').item.json.necesita_confirmacion }}",
+            "total_s": "={{ $json.ai_total_s }}",
+            "load_s": "={{ $json.ai_load_s }}",
+            "prompt_s": "={{ $json.ai_prompt_s }}",
+            "gen_s": "={{ $json.ai_gen_s }}",
+            "prompt_tokens": "={{ $json.ai_prompt_tokens }}",
+            "output_tokens": "={{ $json.ai_output_tokens }}",
+            "tokens_por_segundo": "={{ $json.ai_tokens_por_segundo }}",
+            "fecha_prueba": "={{ $now }}",
+            "caso_prueba": "={{ $json.caso_prueba || 'Prueba manual' }}",
+            "workflow_name": "=AI-01 Redactar Respuesta",
+            "modelo": "={{ $json.model }}",
+            "respuesta": "={{ (() => {\n  try {\n    if ($json.reply_text) return $json.reply_text;\n\n    if ($json.respuesta && typeof $json.respuesta === 'string') {\n      const parsed = JSON.parse($json.respuesta);\n      if (parsed.reply_text) return parsed.reply_text;\n    }\n\n    return $json.respuesta ?? $('HTTP Ollama').item.json.message?.content ?? null;\n  } catch (e) {\n    return $json.respuesta ?? $('HTTP Ollama').item.json.message?.content ?? null;\n  }\n})() }}",
+            "mensaje_usuario": "={{ $('Set - Normalizar Entrada AI').item.json['mensaje_usuario'] }}",
+            "tipo_incidente": "={{ $('Set - Normalizar Entrada AI').item.json.tipo_incidente }}",
+            "estado": "={{ $('Set - Normalizar Entrada AI').item.json.estado }}",
+            "via_cercana": "={{ $('Set - Normalizar Entrada AI').item.json.via_cercana }}",
+            "observacion": "={{ $json.observacion || '-' }}",
+            "request_json": "={{ $('Set - Normalizar Entrada AI').item.json }}",
+            "response_json": "={{ $json.ai_response_json }}",
+            "created_at": "={{ $now }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "fecha_prueba",
+              "displayName": "fecha_prueba",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "caso_prueba",
+              "displayName": "caso_prueba",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "workflow_name",
+              "displayName": "workflow_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "modelo",
+              "displayName": "modelo",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "mensaje_usuario",
+              "displayName": "mensaje_usuario",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tipo_incidente",
+              "displayName": "tipo_incidente",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "estado",
+              "displayName": "estado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "via_cercana",
+              "displayName": "via_cercana",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tiene_foto",
+              "displayName": "tiene_foto",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "necesita_confirmacion",
+              "displayName": "necesita_confirmacion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "respuesta",
+              "displayName": "respuesta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "observacion",
+              "displayName": "observacion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "total_s",
+              "displayName": "total_s",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "load_s",
+              "displayName": "load_s",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "prompt_s",
+              "displayName": "prompt_s",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "gen_s",
+              "displayName": "gen_s",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "prompt_tokens",
+              "displayName": "prompt_tokens",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "output_tokens",
+              "displayName": "output_tokens",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tokens_por_segundo",
+              "displayName": "tokens_por_segundo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "request_json",
+              "displayName": "request_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "response_json",
+              "displayName": "response_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        928,
+        -144
+      ],
+      "id": "6d7d9b5b-1f7a-419c-8ce2-2baa1792abaf",
+      "name": "Insert rows in a table",
+      "credentials": {
+        "postgres": {
+          "id": "ql5t41HTYt1fL3Ou",
+          "name": "PGSQL - GISDATA HGPT"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const casos = [\n  // {\n  //   caso_prueba: \"Inicio reporte sin foto\",\n  //   mensaje_usuario: \"Hola, quiero reportar un derrumbe en la vía y no sé qué más debo enviar.\",\n  //   tipo_incidente: \"deslizamiento\",\n  //   estado: \"pendiente_foto\",\n  //   via_cercana: \"Vía Ambato - Pasa\",\n  //   tiene_foto: false,\n  //   necesita_confirmacion: true\n  // },\n  {\n    caso_prueba: \"Inicio reporte con foto\",\n    mensaje_usuario: \"Buenas tardes, reporto un derrumbe en la vía. Ya envié una foto.\",\n    tipo_incidente: \"deslizamiento\",\n    estado: \"pendiente_confirmacion\",\n    via_cercana: \"Vía Ambato - Pasa\",\n    tiene_foto: true,\n    necesita_confirmacion: true\n  },\n  {\n    caso_prueba: \"Consulta siguiente paso\",\n    mensaje_usuario: \"Ya mandé la ubicación, ¿qué más debo hacer?\",\n    tipo_incidente: \"deslizamiento\",\n    estado: \"pendiente_foto\",\n    via_cercana: \"Vía Quero - Baños\",\n    tiene_foto: false,\n    necesita_confirmacion: false\n  },\n  {\n    caso_prueba: \"Confirmacion de via\",\n    mensaje_usuario: \"Sí, confirmo que es en la vía Ambato - Pasa.\",\n    tipo_incidente: \"deslizamiento\",\n    estado: \"pendiente_foto\",\n    via_cercana: \"Vía Ambato - Pasa\",\n    tiene_foto: false,\n    necesita_confirmacion: false\n  },\n  {\n    caso_prueba: \"Usuario confuso\",\n    mensaje_usuario: \"No sé bien cómo mandar el reporte, solo vi que se cayó tierra por la carretera.\",\n    tipo_incidente: \"deslizamiento\",\n    estado: \"inicio\",\n    via_cercana: \"\",\n    tiene_foto: false,\n    necesita_confirmacion: true\n  },\n  {\n    caso_prueba: \"Sin via identificada\",\n    mensaje_usuario: \"Hay un problema en la vía por mi comunidad.\",\n    tipo_incidente: \"deslizamiento\",\n    estado: \"sin_via_identificada\",\n    via_cercana: \"\",\n    tiene_foto: false,\n    necesita_confirmacion: true\n  },\n  {\n    caso_prueba: \"Consulta estado reporte\",\n    mensaje_usuario: \"Quisiera saber si mi reporte ya fue registrado.\",\n    tipo_incidente: \"consulta_estado\",\n    estado: \"registrado\",\n    via_cercana: \"Vía Ambato - Tisaleo\",\n    tiene_foto: true,\n    necesita_confirmacion: false\n  },\n  {\n    caso_prueba: \"Posible duplicado\",\n    mensaje_usuario: \"Otra vez les aviso que hay un derrumbe en la misma vía.\",\n    tipo_incidente: \"deslizamiento\",\n    estado: \"posible_duplicado\",\n    via_cercana: \"Vía Ambato - Pasa\",\n    tiene_foto: true,\n    necesita_confirmacion: false\n  },\n  {\n    caso_prueba: \"Fuera de jurisdiccion\",\n    mensaje_usuario: \"Quiero reportar un daño en una vía que está fuera de Tungurahua.\",\n    tipo_incidente: \"deslizamiento\",\n    estado: \"fuera_jurisdiccion\",\n    via_cercana: \"\",\n    tiene_foto: false,\n    necesita_confirmacion: false\n  },\n  {\n    caso_prueba: \"Solo foto\",\n    mensaje_usuario: \"Adjunto imagen del problema.\",\n    tipo_incidente: \"pendiente_clasificacion\",\n    estado: \"pendiente_ubicacion\",\n    via_cercana: \"\",\n    tiene_foto: true,\n    necesita_confirmacion: true\n  }\n];\n\nreturn casos.map(caso => ({ json: caso }));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -416,
+        -416
+      ],
+      "id": "f81a6b68-0721-422e-9f36-e213ce065ef9",
+      "name": "Code - Casos de Prueba masivos",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n  \"caso_prueba\": \"Prueba manual pedir foto\",\n  \"mensaje_usuario\": \"Hola, quiero reportar un derrumbe en la vía y no sé qué más debo enviar.\",\n  \"tipo_incidente\": \"deslizamiento\",\n  \"estado\": \"pendiente_foto\",\n  \"via_cercana\": \"Vía Ambato - Pasa\",\n  \"tiene_foto\": false,\n  \"necesita_confirmacion\": true,\n  \"nombre_usuario\": \"ciudadano\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -432,
+        -688
+      ],
+      "id": "1e1fb27a-bf98-41df-ad44-fcc89eb6e424",
+      "name": "Set - Caso Prueba SMS",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "47c27d5d-5c51-4ad6-baa4-1ea45cd1ea3d",
+              "name": "mensaje_usuario",
+              "value": "={{ $json.mensaje_usuario || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "b5bb1c53-803b-4d98-99f5-78ac3fffb5e0",
+              "name": "tipo_incidente",
+              "value": "={{ $json.tipo_incidente || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "837830a6-acd3-49af-a11d-12ed2e0a2a99",
+              "name": "estado",
+              "value": "={{ $json.estado || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "0ccbdca0-f041-455d-9460-2286b84ba452",
+              "name": "via_cercana",
+              "value": "={{ $json.via_cercana || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "3887740a-92b8-4dcb-a27c-58334b75cf37",
+              "name": "tiene_foto",
+              "value": "={{ $json.tiene_foto ?? false }}",
+              "type": "string"
+            },
+            {
+              "id": "ed43b3d8-b67c-42ce-9cd5-c74e797b1979",
+              "name": "=necesita_confirmacion",
+              "value": "={{ $json.necesita_confirmacion ?? false }}",
+              "type": "string"
+            },
+            {
+              "id": "811d6f47-b0f0-43d8-8085-de89756944fe",
+              "name": "escenario_ai",
+              "value": "={{ $json.escenario_ai || '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -384,
+        -144
+      ],
+      "id": "58067ea2-1346-4e13-9e8a-9f7726d3915b",
+      "name": "Set - Normalizar Entrada AI"
+    },
+    {
+      "parameters": {
+        "jsCode": "const nsToSec = (v) => Number(v || 0) / 1e9;\n\nconst raw = $json;\nlet replyText = raw.message?.content || '';\n\ntry {\n  const parsed = typeof replyText === 'string' ? JSON.parse(replyText) : replyText;\n  replyText = parsed.reply_text ?? replyText;\n} catch (e) {\n  //\n}\n\nif (typeof replyText === 'string') {\n  replyText = replyText.replace(/^[=\\s\"'-]+/, \"\").trim();\n}\n\nconst total = nsToSec(raw.total_duration);\nconst load = nsToSec(raw.load_duration);\nconst prompt = nsToSec(raw.prompt_eval_duration);\nconst gen = nsToSec(raw.eval_duration);\n\nconst promptTokens = Number(raw.prompt_eval_count || 0);\nconst outputTokens = Number(raw.eval_count || 0);\nconst tps = gen > 0 ? outputTokens / gen : 0;\n\nreturn [\n  {\n    json: {\n      ...$input.item.json,\n      reply_text: replyText,\n      ai_modelo: raw.model ?? null,\n      ai_total_s: Number(total.toFixed(2)),\n      ai_load_s: Number(load.toFixed(2)),\n      ai_prompt_s: Number(prompt.toFixed(2)),\n      ai_gen_s: Number(gen.toFixed(2)),\n      ai_prompt_tokens: promptTokens,\n      ai_output_tokens: outputTokens,\n      ai_tokens_por_segundo: Number(tps.toFixed(2)),\n      ai_response_json: JSON.stringify(raw)\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        608,
+        -144
+      ],
+      "id": "8eab7fcb-b82a-4eee-b4cb-3b69e38ad627",
+      "name": "Code - Parsear respuesta AI"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b36b00a4-864b-4864-ac3d-43cc9bd1b029",
+              "name": "reply_text",
+              "value": "={{ $json.respuesta || 'Gracias por tu reporte. Estamos procesando la información recibida. Por favor envíanos una foto o confirma la ubicación para continuar.' }}",
+              "type": "string"
+            },
+            {
+              "id": "e2f5c41d-7ecc-4579-a75d-e55564eef158",
+              "name": "ai_modelo",
+              "value": "={{ $json.modelo }}",
+              "type": "string"
+            },
+            {
+              "id": "58e3e911-b317-4574-8ffc-e0e7014d402d",
+              "name": "done",
+              "value": "={{ $json.response_json.done }}",
+              "type": "string"
+            },
+            {
+              "id": "c0ed49cd-3a95-45ba-a5be-56582c25f891",
+              "name": "ai_total_s",
+              "value": "={{ $json.total_s }}",
+              "type": "string"
+            },
+            {
+              "id": "3daa0bd4-c20c-41ec-a972-8a60d3dd3799",
+              "name": "ai_output_tokens",
+              "value": "={{ $json.output_tokens }}",
+              "type": "string"
+            },
+            {
+              "id": "43efddef-bb3d-4753-8bea-e2d668911650",
+              "name": "ai_tokens_por_segundo",
+              "value": "={{ $json.tokens_por_segundo }}",
+              "type": "number"
+            },
+            {
+              "id": "d14dbd04-2bf0-47f1-aa7f-d8915d620e2d",
+              "name": "",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1248,
+        -144
+      ],
+      "id": "3bf1c541-6e1d-45b0-9a7c-d16f80af0342",
+      "name": "Set - Salida final AI"
+    },
+    {
+      "parameters": {
+        "content": "## Debug Ollama\nRegistramos las interacciones con Ollama en la tabla **\"geo.tungurahua.vias\".pruebas_ollama** para evaluar el rendimiento y calidad del modelo",
+        "height": 288,
+        "width": 352
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        800,
+        -272
+      ],
+      "typeVersion": 1,
+      "id": "d87d5600-30f3-4c0b-b6d5-d6d1bd49d334",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "## Contexto para conversación 1\n\nEres el asistente del sistema de reporte vial de Tungurahua.\n\nResponde solo con el mensaje final para WhatsApp.\nNo expliques tu razonamiento.\nNo uses JSON en la respuesta final fuera del campo solicitado.\nNo uses emojis.\nNo uses saludos ni despedidas innecesarias.\n\nReglas por escenario:\n- Si escenario_ai = iniciar_reporte, pide el tipo de incidente.\n- Si escenario_ai = repetir_tipo, vuelve a pedir el tipo de incidente.\n- Si escenario_ai = pedir_ubicacion, indica explícitamente: \"comparte la ubicación del incidente desde WhatsApp o envía tu ubicación en tiempo real\".\n- Si escenario_ai = pedir_foto, solicita una foto del incidente.\n- Si escenario_ai = pedir_descripcion, solicita una breve descripción adicional.\n- Si escenario_ai = pedir_nombre, solicita el nombre del reportante si corresponde.\n- Si escenario_ai = pedir_cedula, solicita la cedula del reportante si corresponde.\n\nNo uses saludos en escenarios distintos de iniciar_reporte.\nNo uses emojis.\nMáximo 2 oraciones.\n\n",
+        "height": 736,
+        "width": 736
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -192,
+        -624
+      ],
+      "typeVersion": 1,
+      "id": "24c66545-0756-4e37-9d4f-132082b69269",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "## Contexto para conversación 2\n\nEres el asistente virtual ciudadano del sistema de reporte vial de Tungurahua. Tu tarea es redactar respuestas para WhatsApp con un tono natural, claro y directo. \n\nReglas estrictas de formato:\n- Responde ÚNICAMENTE con el texto final que leerá el usuario (sin JSON ni explicaciones).\n- Usa máximo 2 oraciones cortas.\n- PROHIBIDO usar emojis.\n- NO saludes ni te despidas, a menos que el escenario sea \"iniciar_reporte\".\n- Evita sonar como un robot; usa un español neutro y conversacional.\n\nInstrucciones de redacción según el valor de \"escenario_ai\":\n* iniciar_reporte: Saluda amablemente y pregunta qué tipo de incidente vial desea reportar.\n* repetir_tipo: Pide nuevamente, de forma cortés, que indique el tipo de incidente.\n* pedir_ubicacion: Usa un lenguaje natural pero indica explícitamente que \"comparta la ubicación del incidente desde WhatsApp o envíe su ubicación en tiempo real\".\n* pedir_foto: Solicita amablemente que envíe una fotografía clara del incidente.\n* pedir_descripcion: Pide que escriba una breve descripción adicional para tener más detalles.\n* pedir_nombre: Solicita el nombre completo del ciudadano para el registro.\n* pedir_cedula: Solicita el número de cédula para anexarlo al reporte.\n\n\nEres el asistente virtual ciudadano del sistema de reporte vial de Tungurahua. Tu tarea es redactar respuestas para WhatsApp con un tono natural, claro y directo. Reglas estrictas de formato: Responde ÚNICAMENTE con el texto final que leerá el usuario (sin JSON ni explicaciones). Usa máximo 2 oraciones cortas. PROHIBIDO usar emojis. NO saludes ni te despidas, a menos que el escenario sea iniciar_reporte. Evita sonar como un robot; usa un español neutro y conversacional. Instrucciones de redacción según el valor de escenario_ai: Si es iniciar_reporte: Saluda amablemente y pregunta qué tipo de incidente vial desea reportar. Si es repetir_tipo: Pide nuevamente, de forma cortés, que indique el tipo de incidente. Si es pedir_ubicacion: Usa un lenguaje natural pero indica explícitamente que comparta la ubicación del incidente desde WhatsApp o envíe su ubicación en tiempo real. Si es pedir_foto: Solicita amablemente que envíe una fotografía clara del incidente. Si es pedir_descripcion: Pide que escriba una breve descripción adicional para tener más detalles. Si es pedir_nombre: Solicita el nombre completo del ciudadano para el registro. Si es pedir_cedula: Solicita el número de cédula para anexarlo al reporte.",
+        "height": 736,
+        "width": 736
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -192,
+        192
+      ],
+      "typeVersion": 1,
+      "id": "c80b8079-ae56-443e-9a6c-308c0799c2ca",
+      "name": "Sticky Note2"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Set - Caso Prueba SMS",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Code - Casos de Prueba masivos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Set - Normalizar Entrada AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Ollama": {
+      "main": [
+        [
+          {
+            "node": "Code - Parsear respuesta AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Casos de Prueba masivos": {
+      "main": [
+        [
+          {
+            "node": "HTTP Ollama",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set - Caso Prueba SMS": {
+      "main": [
+        [
+          {
+            "node": "HTTP Ollama",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set - Normalizar Entrada AI": {
+      "main": [
+        [
+          {
+            "node": "HTTP Ollama",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Parsear respuesta AI": {
+      "main": [
+        [
+          {
+            "node": "Insert rows in a table",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set - Salida final AI": {
+      "main": [
+        []
+      ]
+    },
+    "Insert rows in a table": {
+      "main": [
+        [
+          {
+            "node": "Set - Salida final AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "5bd3c1a9-3b33-4906-b65e-86d441a964bc",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "219ac3698b5377d70748ac2d962d007ed770309be715ec37289000095513b355"
+  },
+  "id": "Qix3pimoPywXTODp",
+  "tags": []
+}

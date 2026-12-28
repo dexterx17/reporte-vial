@@ -1,0 +1,52 @@
+services:
+  postgis:
+    image: ${POSTGIS_IMAGE:-postgis/postgis:18-3.7}
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGIS_DB:-reporte_vial}
+      POSTGRES_USER: ${POSTGIS_USER:-reporte_vial}
+      POSTGRES_PASSWORD: ${POSTGIS_PASSWORD:?Set POSTGIS_PASSWORD in .env}
+      N8N_DB_DATABASE: ${N8N_DB_DATABASE:-n8n}
+    ports:
+      - "127.0.0.1:${POSTGIS_HOST_PORT:-5433}:5432"
+    volumes:
+      - postgis_data:/var/lib/postgresql
+      - ./docker/postgis/init/01-enable-postgis.sql:/docker-entrypoint-initdb.d/01-enable-postgis.sql:ro
+      - ./docker/postgis/init/02-restore-viewer-layers.sh:/docker-entrypoint-initdb.d/02-restore-viewer-layers.sh:ro
+      - ./database/geodata/visor_layers.dump:/docker-entrypoint-initdb.d/visor_layers.dump:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  n8n:
+    image: ${N8N_IMAGE:-n8nio/n8n:3.7.5}
+    restart: unless-stopped
+    depends_on:
+      postgis:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${N8N_HOST_PORT:-5678}:5678"
+    environment:
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_DATABASE: ${N8N_DB_DATABASE:-n8n}
+      DB_POSTGRESDB_HOST: postgis
+      DB_POSTGRESDB_PORT: 5432
+      DB_POSTGRESDB_USER: ${POSTGIS_USER:-reporte_vial}
+      DB_POSTGRESDB_PASSWORD: ${POSTGIS_PASSWORD:?Set POSTGIS_PASSWORD in .env}
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?Set N8N_ENCRYPTION_KEY in .env}
+      N8N_HOST: ${N8N_HOST:-localhost}
+      N8N_PORT: 5678
+      N8N_PROTOCOL: ${N8N_PROTOCOL:-http}
+      N8N_EDITOR_BASE_URL: ${N8N_EDITOR_BASE_URL:-http://localhost:5678/}
+      N8N_WEBHOOK_URL: ${N8N_WEBHOOK_URL:-http://localhost:5678/}
+      N8N_SECURE_COOKIE: ${N8N_SECURE_COOKIE:-false}
+      GENERIC_TIMEZONE: ${GENERIC_TIMEZONE:-America/Guayaquil}
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n:/opt/n8n/workflows:ro
+
+volumes:
+  postgis_data:
+  n8n_data:

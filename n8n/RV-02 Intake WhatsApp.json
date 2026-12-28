@@ -1,0 +1,697 @@
+{
+  "name": "RV-02 Intake WhatsApp",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "red-vial",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -752,
+        -128
+      ],
+      "id": "911c5700-60f0-4fec-b17b-949d60ec2edb",
+      "name": "Webhook - Evolution",
+      "webhookId": "c8ef8fe8-cb93-4f95-86d1-18201ec7e0e6"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $json.body ?? {};\nconst data = body.data ?? {};\nconst key = data.key ?? {};\nconst message = data.message ?? {};\n\nconst remoteJid = key.remoteJid ?? '';\nconst telefono = remoteJid.replace('@s.whatsapp.net', '').replace('@c.us', '').trim();\nconst nombrePerfil = data.pushName ?? '';\nconst messageId = key.id ?? '';\nconst timestamp = data.messageTimestamp ?? null;\nconst instanceName = body.instance ?? '';\nconst eventName = body.event ?? '';\nconst origen = 'evolution';\nconst canal = 'whatsapp';\n\nconst textMessage =\n  message.conversation ??\n  message.extendedTextMessage?.text ??\n  message.imageMessage?.caption ??\n  '';\n\nconst locationMessage = message.locationMessage ?? null;\nconst imageMessage = message.imageMessage ?? null;\n\nlet tipoMensaje = 'text';\nlet latitud = null;\nlet longitud = null;\nlet mediaUrl = null;\nlet mimeType = null;\nlet directPath = null;\nlet mediaKeyJson = null;\nlet thumbnailBase64 = null;\nlet thumbnailDataUri = null;\n\nif (locationMessage) {\n  tipoMensaje = 'location';\n  latitud = locationMessage.degreesLatitude ?? null;\n  longitud = locationMessage.degreesLongitude ?? null;\n}\n\nif (imageMessage) {\n  tipoMensaje = 'image';\n  mediaUrl = imageMessage.url ?? null;\n  mimeType = imageMessage.mimetype ?? 'image/jpeg';\n  directPath = imageMessage.directPath ?? null;\n  mediaKeyJson = imageMessage.mediaKey ?? null;\n\n  const thumbObj = imageMessage.jpegThumbnail ?? null;\n\n  if (thumbObj && typeof thumbObj === 'object') {\n    const bytes = Object.values(thumbObj);\n    const buffer = Buffer.from(bytes);\n    thumbnailBase64 = buffer.toString('base64');\n    thumbnailDataUri = `data:${mimeType};base64,${thumbnailBase64}`;\n  }\n}\n\nreturn [\n  {\n    json: {\n      telefono,\n      nombre_perfil: nombrePerfil,\n      tipo_mensaje: tipoMensaje,\n      mensaje_texto: String(textMessage ?? '').trim(),\n      latitud,\n      longitud,\n      media_url: mediaUrl,\n      mime_type: mimeType,\n      direct_path: directPath,\n      media_key_json: mediaKeyJson,\n      thumbnail_base64: thumbnailBase64,\n      thumbnail_data_uri: thumbnailDataUri,\n      message_id: messageId,\n      timestamp,\n      canal,\n      origen,\n      instance_name: instanceName,\n      event_name: eventName,\n      payload_raw: JSON.stringify(body),\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -416,
+        -128
+      ],
+      "id": "77cf1953-49c8-48e0-9964-221d718e86a0",
+      "name": "Code - Normalizer Payload"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "13a11994-90f0-475b-a1cd-e7fb569bd28e",
+              "leftValue": "={{ $json.telefono }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "563a2287-0a97-48dd-9f4c-c82ffe6231e2",
+              "leftValue": "={{ $json.tipo_mensaje }}",
+              "rightValue": "other",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -144,
+        -128
+      ],
+      "id": "423a98db-f504-4dc4-b1e2-7f349b023432",
+      "name": "Es Mensaje Util"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"ok\": true,\n  \"ignored\":true\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        80,
+        16
+      ],
+      "id": "f28ce108-0e23-4c2d-a1d1-3f661f8ff259",
+      "name": "Descartamos"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.tipo_mensaje }}",
+                    "rightValue": "text",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "67cf1b18-0e0c-4b7a-b453-d7110618b31a"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Text"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "2ea7ded1-3b32-4561-b4c2-fdef4d5f5874",
+                    "leftValue": "={{ $json.tipo_mensaje }}",
+                    "rightValue": "location",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Location"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "daf4833c-cce6-4b3e-a81a-bc35c6ff4f92",
+                    "leftValue": "={{ $json.tipo_mensaje }}",
+                    "rightValue": "image",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Image"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        64,
+        -224
+      ],
+      "id": "19850872-9278-47e6-b262-0b2baaaaf86e",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b3c01c07-57d9-4c30-8cff-2e8b62dfb763",
+              "name": "=telefono",
+              "value": "={{ $json.telefono }}",
+              "type": "string"
+            },
+            {
+              "id": "f816d3f1-63ed-406b-be8f-dbb9ce45fdf5",
+              "name": "nombre_perfil",
+              "value": "={{ $json.nombre_perfil }}",
+              "type": "string"
+            },
+            {
+              "id": "f23fc71e-97f5-45e7-9c2c-9c35c96926ed",
+              "name": "tipo_mensaje",
+              "value": "=text",
+              "type": "string"
+            },
+            {
+              "id": "eef0853b-eaca-4b84-b86e-81ac0c8e13ab",
+              "name": "mensaje_texto",
+              "value": "={{ $json.mensaje_texto }}",
+              "type": "string"
+            },
+            {
+              "id": "31013fbb-a296-4575-b2af-a31e2b16020c",
+              "name": "latitud",
+              "value": "null",
+              "type": "string"
+            },
+            {
+              "id": "b40922ee-aee5-4b94-a2d7-7edd7e1a790b",
+              "name": "longitud",
+              "value": "null",
+              "type": "string"
+            },
+            {
+              "id": "6a76c58e-359e-4cf9-93f6-034cfa4e05ad",
+              "name": "media_url",
+              "value": "null",
+              "type": "string"
+            },
+            {
+              "id": "267b1284-a1fe-4799-a7b1-4d1990887b8e",
+              "name": "mime_type",
+              "value": "null",
+              "type": "string"
+            },
+            {
+              "id": "18873ffd-5029-4034-96ad-a1d28128cccc",
+              "name": "message_id",
+              "value": "={{ $json.message_id }}",
+              "type": "string"
+            },
+            {
+              "id": "93235f0c-d064-4c3b-a7c6-ae62fb8c5665",
+              "name": "timestamp",
+              "value": "={{ $json.timestamp }}",
+              "type": "string"
+            },
+            {
+              "id": "e7f7cffc-2bb4-4dea-9c58-2c700024dfd3",
+              "name": "canal",
+              "value": "={{ $json.canal }}",
+              "type": "string"
+            },
+            {
+              "id": "c2c8fe77-ba08-4e93-a03c-1e9eafacd9cb",
+              "name": "origen",
+              "value": "={{ $json.origen }}",
+              "type": "string"
+            },
+            {
+              "id": "179c69e5-3214-4f0d-9e43-3702cdf936e1",
+              "name": "instance_name",
+              "value": "={{ $json.instance_name }}",
+              "type": "string"
+            },
+            {
+              "id": "2da1c23c-207f-4d46-8d52-af1c0ba77898",
+              "name": "event_name",
+              "value": "={{ $json.event_name }}",
+              "type": "string"
+            },
+            {
+              "id": "2a53dd46-8da4-48b8-b088-9f2e83662ad6",
+              "name": "payload_raw",
+              "value": "={{ $json.payload_raw }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        400,
+        -496
+      ],
+      "id": "ad82a56a-be4b-48e6-8296-0b7fdb24b058",
+      "name": "Nodo 5A: Set - Texto Normalizado"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b3c01c07-57d9-4c30-8cff-2e8b62dfb763",
+              "name": "=telefono",
+              "value": "={{ $json.telefono }}",
+              "type": "string"
+            },
+            {
+              "id": "f816d3f1-63ed-406b-be8f-dbb9ce45fdf5",
+              "name": "nombre_perfil",
+              "value": "={{ $json.nombre_perfil }}",
+              "type": "string"
+            },
+            {
+              "id": "f23fc71e-97f5-45e7-9c2c-9c35c96926ed",
+              "name": "tipo_mensaje",
+              "value": "=location",
+              "type": "string"
+            },
+            {
+              "id": "eef0853b-eaca-4b84-b86e-81ac0c8e13ab",
+              "name": "mensaje_texto",
+              "value": "=null",
+              "type": "string"
+            },
+            {
+              "id": "31013fbb-a296-4575-b2af-a31e2b16020c",
+              "name": "latitud",
+              "value": "={{ $json.latitud }}",
+              "type": "string"
+            },
+            {
+              "id": "b40922ee-aee5-4b94-a2d7-7edd7e1a790b",
+              "name": "longitud",
+              "value": "={{ $json.longitud }}",
+              "type": "string"
+            },
+            {
+              "id": "6a76c58e-359e-4cf9-93f6-034cfa4e05ad",
+              "name": "media_url",
+              "value": "null",
+              "type": "string"
+            },
+            {
+              "id": "267b1284-a1fe-4799-a7b1-4d1990887b8e",
+              "name": "mime_type",
+              "value": "null",
+              "type": "string"
+            },
+            {
+              "id": "18873ffd-5029-4034-96ad-a1d28128cccc",
+              "name": "message_id",
+              "value": "={{ $json.message_id }}",
+              "type": "string"
+            },
+            {
+              "id": "93235f0c-d064-4c3b-a7c6-ae62fb8c5665",
+              "name": "timestamp",
+              "value": "={{ $json.timestamp }}",
+              "type": "string"
+            },
+            {
+              "id": "e7f7cffc-2bb4-4dea-9c58-2c700024dfd3",
+              "name": "canal",
+              "value": "={{ $json.canal }}",
+              "type": "string"
+            },
+            {
+              "id": "c2c8fe77-ba08-4e93-a03c-1e9eafacd9cb",
+              "name": "origen",
+              "value": "={{ $json.origen }}",
+              "type": "string"
+            },
+            {
+              "id": "179c69e5-3214-4f0d-9e43-3702cdf936e1",
+              "name": "instance_name",
+              "value": "={{ $json.instance_name }}",
+              "type": "string"
+            },
+            {
+              "id": "2da1c23c-207f-4d46-8d52-af1c0ba77898",
+              "name": "event_name",
+              "value": "={{ $json.event_name }}",
+              "type": "string"
+            },
+            {
+              "id": "2a53dd46-8da4-48b8-b088-9f2e83662ad6",
+              "name": "payload_raw",
+              "value": "={{ $json.payload_raw }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        400,
+        -288
+      ],
+      "id": "85805b80-8293-45a2-a9e6-951885b57b63",
+      "name": "Nodo 5B: Set - Ubicación Normalizada"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b3c01c07-57d9-4c30-8cff-2e8b62dfb763",
+              "name": "=telefono",
+              "value": "={{ $json.telefono }}",
+              "type": "string"
+            },
+            {
+              "id": "f816d3f1-63ed-406b-be8f-dbb9ce45fdf5",
+              "name": "nombre_perfil",
+              "value": "={{ $json.nombre_perfil }}",
+              "type": "string"
+            },
+            {
+              "id": "f23fc71e-97f5-45e7-9c2c-9c35c96926ed",
+              "name": "tipo_mensaje",
+              "value": "=image",
+              "type": "string"
+            },
+            {
+              "id": "6a76c58e-359e-4cf9-93f6-034cfa4e05ad",
+              "name": "media_url",
+              "value": "={{ $json.media_url }}",
+              "type": "string"
+            },
+            {
+              "id": "267b1284-a1fe-4799-a7b1-4d1990887b8e",
+              "name": "mime_type",
+              "value": "={{ $json.mime_type }}",
+              "type": "string"
+            },
+            {
+              "id": "eef0853b-eaca-4b84-b86e-81ac0c8e13ab",
+              "name": "mensaje_texto",
+              "value": "={{ $json.mensaje_texto ?? null }}",
+              "type": "string"
+            },
+            {
+              "id": "31013fbb-a296-4575-b2af-a31e2b16020c",
+              "name": "latitud",
+              "value": "=null",
+              "type": "string"
+            },
+            {
+              "id": "b40922ee-aee5-4b94-a2d7-7edd7e1a790b",
+              "name": "longitud",
+              "value": "=null",
+              "type": "string"
+            },
+            {
+              "id": "18873ffd-5029-4034-96ad-a1d28128cccc",
+              "name": "message_id",
+              "value": "={{ $json.message_id }}",
+              "type": "string"
+            },
+            {
+              "id": "93235f0c-d064-4c3b-a7c6-ae62fb8c5665",
+              "name": "timestamp",
+              "value": "={{ $json.timestamp }}",
+              "type": "string"
+            },
+            {
+              "id": "e7f7cffc-2bb4-4dea-9c58-2c700024dfd3",
+              "name": "canal",
+              "value": "={{ $json.canal }}",
+              "type": "string"
+            },
+            {
+              "id": "c2c8fe77-ba08-4e93-a03c-1e9eafacd9cb",
+              "name": "origen",
+              "value": "={{ $json.origen }}",
+              "type": "string"
+            },
+            {
+              "id": "179c69e5-3214-4f0d-9e43-3702cdf936e1",
+              "name": "instance_name",
+              "value": "={{ $json.instance_name }}",
+              "type": "string"
+            },
+            {
+              "id": "2da1c23c-207f-4d46-8d52-af1c0ba77898",
+              "name": "event_name",
+              "value": "={{ $json.event_name }}",
+              "type": "string"
+            },
+            {
+              "id": "2a53dd46-8da4-48b8-b088-9f2e83662ad6",
+              "name": "payload_raw",
+              "value": "={{ $json.payload_raw }}",
+              "type": "string"
+            },
+            {
+              "id": "1a4b9dde-1c46-475c-af34-9f55b5b77b8b",
+              "name": "thumbnail_base64",
+              "value": "={{ $json.thumbnail_base64 }}",
+              "type": "string"
+            },
+            {
+              "id": "a84db70e-9e5a-489f-9e8c-d466751c63f1",
+              "name": "thumbnail_data_uri",
+              "value": "={{ $json.thumbnail_data_uri}}",
+              "type": "string"
+            },
+            {
+              "id": "f89a2528-59e2-4e46-88b4-c3ad15c7cea5",
+              "name": "direct_path",
+              "value": "={{ $json.direct_path }}",
+              "type": "string"
+            },
+            {
+              "id": "6cfa322a-dba7-4a83-9e9a-ac650bafe077",
+              "name": "media_key_json",
+              "value": "={{ $json.media_key_json }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        400,
+        -80
+      ],
+      "id": "eeb6b7cb-8555-4063-b326-c95b23162be1",
+      "name": "Nodo 5C: Set - Imagen Normalizada"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"ok\": true,\n  \"message\":\"Evento recibido\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        944,
+        0
+      ],
+      "id": "84988c6c-e147-41a7-8710-ed8debaffa6f",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $json.body ?? $json;\nconst data = body.data ?? body;\nconst key = data.key ?? {};\nconst message = data.message ?? {};\nconst messageType = data.messageType ?? body.event ?? null;\n\n// helpers\nconst cleanJid = (jid) => {\n  if (!jid) return null;\n  return String(jid).replace(/@s\\.whatsapp\\.net$/, '').replace(/@g\\.us$/, '');\n};\n\nconst firstDefined = (...values) => values.find(v => v !== undefined && v !== null);\n\nconst telefone = cleanJid(\n  firstDefined(\n    key.remoteJid,\n    data.key?.remoteJid,\n    body.sender,\n    body.from,\n    data.sender\n  )\n);\n\nconst nomePerfil = firstDefined(\n  data.pushName,\n  body.pushName,\n  body.senderName,\n  null\n);\n\nconst texto = firstDefined(\n  message.conversation,\n  message.extendedTextMessage?.text,\n  body.text,\n  data.text,\n  null\n);\n\nconst ubicacion = firstDefined(\n  message.locationMessage,\n  body.location,\n  data.location,\n  null\n);\n\nconst imagen = firstDefined(\n  message.imageMessage,\n  body.image,\n  data.image,\n  null\n);\n\nlet tipoMensaje = 'other';\nif (texto) tipoMensaje = 'text';\nif (ubicacion) tipoMensaje = 'location';\nif (imagen) tipoMensaje = 'image';\n\nconst latitud = firstDefined(\n  ubicacion?.degreesLatitude,\n  ubicacion?.latitude,\n  null\n);\n\nconst longitud = firstDefined(\n  ubicacion?.degreesLongitude,\n  ubicacion?.longitude,\n  null\n);\n\nconst mediaUrl = firstDefined(\n  imagen?.url,\n  body.mediaUrl,\n  body.url,\n  null\n);\n\nconst mimeType = firstDefined(\n  imagen?.mimetype,\n  body.mimetype,\n  null\n);\n\nconst messageId = firstDefined(\n  key.id,\n  data.id,\n  body.id,\n  null\n);\n\nconst timestampRaw = firstDefined(\n  data.messageTimestamp,\n  body.messageTimestamp,\n  body.timestamp,\n  null\n);\n\nlet timestamp = null;\nif (timestampRaw) {\n  const ts = Number(timestampRaw);\n  timestamp = Number.isNaN(ts)\n    ? String(timestampRaw)\n    : new Date(ts.toString().length === 10 ? ts * 1000 : ts).toISOString();\n}\n\nreturn [\n  {\n    json: {\n      telefono: telefone,\n      nombre_perfil: nomePerfil,\n      tipo_mensaje: tipoMensaje,\n      mensaje_texto: texto,\n      latitud,\n      longitud,\n      media_url: mediaUrl,\n      mime_type: mimeType,\n      message_id: messageId,\n      timestamp,\n      canal: 'whatsapp',\n      origen: 'evolution',\n      instance_name: firstDefined(body.instance, body.instanceName, data.instance, null),\n      event_name: firstDefined(body.event, messageType, null),\n      payload_raw: body\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -496,
+        -336
+      ],
+      "id": "1fec9efb-876e-453b-a240-1d054e2d7957",
+      "name": "Code - Normalizer Payload1",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "PgWxtzFaLWaR5Pxw",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/PgWxtzFaLWaR5Pxw",
+          "cachedResultName": "RV-03 Orquestador Reporte Vial"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        768,
+        -272
+      ],
+      "id": "2257af0d-1ab9-449b-90ae-7312caedd93c",
+      "name": "Call 'RV-03 Orquestador Reporte Vial'"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook - Evolution": {
+      "main": [
+        [
+          {
+            "node": "Code - Normalizer Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Normalizer Payload": {
+      "main": [
+        [
+          {
+            "node": "Es Mensaje Util",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Es Mensaje Util": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Nodo 5A: Set - Texto Normalizado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Nodo 5B: Set - Ubicación Normalizada",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Nodo 5C: Set - Imagen Normalizada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nodo 5A: Set - Texto Normalizado": {
+      "main": [
+        [
+          {
+            "node": "Call 'RV-03 Orquestador Reporte Vial'",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nodo 5B: Set - Ubicación Normalizada": {
+      "main": [
+        [
+          {
+            "node": "Call 'RV-03 Orquestador Reporte Vial'",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nodo 5C: Set - Imagen Normalizada": {
+      "main": [
+        [
+          {
+            "node": "Call 'RV-03 Orquestador Reporte Vial'",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond to Webhook": {
+      "main": [
+        []
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "e146daa7-3a4b-401c-a39e-f76c3d43ef34",
+  "meta": {
+    "instanceId": "219ac3698b5377d70748ac2d962d007ed770309be715ec37289000095513b355"
+  },
+  "id": "q4NJlE02yqNDsXwF",
+  "tags": []
+}
